@@ -874,7 +874,7 @@ wheels = [
 
 [[package]]
 name = "ouestcharlie-py-toolkit"
-version = "0.17.0"
+version = "0.18.0"
 source = { editable = "packages/py-toolkit" }
 dependencies = [
     { name = "av" },
@@ -909,7 +909,7 @@ requires-dist = [
 
 [[package]]
 name = "ouestcharlie-wally"
-version = "0.17.0"
+version = "0.18.0"
 source = { editable = "packages/wally" }
 dependencies = [
     { name = "mcp" },
@@ -930,7 +930,7 @@ requires-dist = [
 
 [[package]]
 name = "ouestcharlie-whitebeard"
-version = "0.17.0"
+version = "0.18.0"
 source = { editable = "packages/whitebeard" }
 dependencies = [
     { name = "mcp" },
