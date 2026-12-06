@@ -680,8 +680,18 @@ async def index_partition_scope(
         )
 
     # A mistyped folder would list no files and silently index nothing, so
-    # refuse the whole run before touching any partition.
-    missing = [p for p in partition_scope if not await backend.dir_exists(p)]
+    # refuse the whole run before touching any partition. Each entry becomes
+    # the folder's spelling in storage: the partition path is the LanceDB key,
+    # so "2024/trip" or "2024/Trip/" must not add a partition next to
+    # "2024/Trip" (case-insensitive filesystems open all three).
+    missing: list[str] = []
+    canonical_scope: list[str] = []
+    for entry in partition_scope:
+        canonical = await backend.canonical_dir(entry)
+        if canonical is None:
+            missing.append(entry)
+        elif canonical not in canonical_scope:
+            canonical_scope.append(canonical)
     if missing:
         raise ValueError(
             "Partition scope folder(s) not found in the library: "
@@ -689,6 +699,7 @@ async def index_partition_scope(
             + ". Paths are relative to the library root, e.g. '2024/2024-07'. "
             "To remove deleted folders from the index, run a full index."
         )
+    partition_scope = canonical_scope
 
     lance_index = await LanceIndex.open(
         backend,
@@ -800,7 +811,11 @@ async def _prune_deleted_partitions(
     )
 
     for path in stale:
-        await _delete_partition_metadata(backend, path)
+        # A key that is another spelling of a live partition (left by an older
+        # scoped run, e.g. "2024/trip" or "2024/Trip/" next to "2024/Trip")
+        # opens that partition's metadata directory: drop only its rows.
+        if await backend.canonical_dir(path) not in indexed_paths:
+            await _delete_partition_metadata(backend, path)
         await lance_index.delete_partition(path)
 
     return len(stale)

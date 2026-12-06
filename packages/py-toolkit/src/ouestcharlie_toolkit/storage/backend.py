@@ -178,6 +178,27 @@ class Backend(Protocol):
         """
         ...
 
+    async def canonical_dir(self, path: str) -> str | None:
+        """Return the folder's path as spelled in storage, or None.
+
+        Turns a path typed by a user into the key used everywhere else (LanceDB
+        ``partition`` column, ``.ouestcharlie/<partition>/``). On storage that
+        ignores case or Unicode form, ``2024/trip`` names the folder stored as
+        ``2024/Trip``; this returns ``2024/Trip``. Two paths name the same
+        folder exactly when their ``canonical_dir`` is equal and not None.
+
+        Args:
+            path: Directory path relative to the backend root; ``""`` is the
+                root. A trailing slash and ``.`` components are allowed.
+
+        Returns:
+            The backend-relative POSIX path of the folder as stored (``""``
+            for the root), with no trailing slash and no ``.`` components.
+            None for a missing path, a file, or a path outside the backend
+            root.
+        """
+        ...
+
     async def delete(self, path: str) -> None:
         """Delete a file.
 
