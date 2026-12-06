@@ -138,8 +138,16 @@ quota. To check before merging. Wall time: the jobs run in parallel; Windows and
     missing): its macOS wheel links Homebrew libraries by absolute path. Workaround: a
     macOS-only `brew install inih` step in `ci.yml`. The user-facing problem is
     [OEC-78](78_pyexiv2MacosHomebrewLibs.md).
-  - **Remaining:** section 4, the tests that fail on macOS or Windows in CI. Known only
-    after the first run.
+  - **First CI run, Windows:** 5 py-toolkit XMP store tests failed with
+    `UnicodeEncodeError` on `\ufeff`: the tests wrote XMP packets (whose header holds a
+    BOM) with `write_text()` and no encoding, so Windows used cp1252. Test-only: the
+    product writes sidecars as UTF-8 bytes. Fixed by `encoding="utf-8"` on every XMP file
+    the tests write or read. Checked locally with `-X warn_default_encoding`: the other
+    default-encoding text I/O is ASCII-only or writes nothing.
+  - **Section 4 done:** run `47707027853` (commit `02a7131`): the 9 jobs pass (py-toolkit,
+    Whitebeard, Wally × Linux, macOS, Windows). PR #25, together with OEC-77.
+  - **Remaining (Verification):** the first release tag published through the 9-job
+    matrix.
 
 ---
 

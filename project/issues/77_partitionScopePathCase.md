@@ -223,6 +223,13 @@ case-insensitive filesystem; exact name kept when two folders differ only by cas
     (`test_realpath_returns_stored_case_on_windows`, compares strings: `WindowsPath`
     equality ignores case). The `canonical_dir` case tests also run on Windows (NTFS
     ignores case).
+- **2026-12-06, CI on Linux, macOS and Windows** (OEC-73c, run `47707027853`, commit
+  `02a7131`): all jobs pass. On Windows, `test_realpath_returns_stored_case_on_windows`,
+  the `canonical_dir` stored-case tests and the root-in-other-case test ran and passed:
+  `realpath` returns the stored case. On Linux, the case-sensitive tests (other case is
+  `None`, exact name kept, orphan metadata pruned) ran and passed. PR #25.
+- **Remaining (Verification):** the manual checks through Woof on macOS (scoped reindex
+  with `2024/trip` and `2024/Trip/`; full index on a library already hit by the bug).
   - **A component the walk cannot match** although the folder exists (storage that folds
     names some other way) is kept as typed instead of giving `None`: the folder exists, so
     "not found" would be wrong.
