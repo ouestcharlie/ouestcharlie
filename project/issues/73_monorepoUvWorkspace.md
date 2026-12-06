@@ -168,6 +168,8 @@ src = [".", "src"]
 
 ### 6. CI and publishing
 
+Extended to macOS and Windows by [OEC-73c](73c_ciMacosWindows.md).
+
 **Files:** `.github/workflows/ci.yml`, `.github/workflows/publish.yml` (replace the three
 sets of `_build.yml`, `build.yml`, `publish.yml`)
 
@@ -435,9 +437,13 @@ grep -rnE "github.com/ouestcharlie/ouestcharlie-(py-toolkit|wally|whitebeard)" \
   package READMEs are now full GitHub URLs (section 10).
 - **Decided:** no TestPyPI trial. The old repos get no emergency fixes once the first
   monorepo release is out, so their "no longer maintained" notice stands.
-- **Next:** the first `vX.Y.Z` tag.
-- **Remaining after that:** end of the transition period (section 8): remove the old
-  repos' trusted publishers on PyPI, then archive the three repos.
+- **2026-12-02, first monorepo release `v0.18.0`:** the tag on `master` ran `publish.yml`
+  once, with no rerun needed. `ouestcharlie-py-toolkit`, `ouestcharlie-whitebeard` and
+  `ouestcharlie-wally` 0.18.0 are on PyPI (wheel and sdist each). Installing the three from
+  PyPI in a clean Python 3.14 venv works and all three import.
+- **Remaining:** end of the transition period (section 8), once a few more releases have
+  gone out from the monorepo with no issue (Decision 5): remove the old repos' trusted
+  publishers on PyPI, then archive the three repos.
 
 ---
 

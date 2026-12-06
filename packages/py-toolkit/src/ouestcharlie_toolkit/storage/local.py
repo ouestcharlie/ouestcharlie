@@ -33,6 +33,7 @@ from ouestcharlie_toolkit.storage.layout import METADATA_DIR
 
 if sys.platform == "win32":
     import msvcrt as _msvcrt
+    from typing import IO
 
     class _CrossProcessLock:
         """Exclusive cross-process lock on a sidecar ``.lock`` file (Windows).
@@ -45,7 +46,7 @@ if sys.platform == "win32":
 
         def __init__(self, lock_path: Path) -> None:
             self._lock_path = lock_path
-            self._fd = None
+            self._fd: IO[str] | None = None
 
         def __enter__(self) -> _CrossProcessLock:
             self._fd = open(self._lock_path, "a")  # noqa: SIM115
@@ -54,6 +55,7 @@ if sys.platform == "win32":
             return self
 
         def __exit__(self, *_: object) -> None:
+            assert self._fd is not None
             self._fd.seek(0)
             _msvcrt.locking(self._fd.fileno(), _msvcrt.LK_UNLCK, 1)
             self._fd.close()
