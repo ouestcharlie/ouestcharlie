@@ -134,6 +134,10 @@ quota. To check before merging. Wall time: the jobs run in parallel; Windows and
     as in the POSIX class: `self._fd: IO[str] | None`, and `assert self._fd is not None` in
     `__exit__`. The three platforms are now clean.
   - Docs (section 6) updated: `AGENTS.md`, `design/HLD.md`, OEC-73 section 6.
+  - **First CI run, macOS:** py-toolkit failed to load pyexiv2 (`libINIReader.0.dylib`
+    missing): its macOS wheel links Homebrew libraries by absolute path. Workaround: a
+    macOS-only `brew install inih` step in `ci.yml`. The user-facing problem is
+    [OEC-78](78_pyexiv2MacosHomebrewLibs.md).
   - **Remaining:** section 4, the tests that fail on macOS or Windows in CI. Known only
     after the first run.
 

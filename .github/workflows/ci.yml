@@ -38,6 +38,13 @@ jobs:
       - name: Install uv
         run: pip install "uv~=0.13"
 
+      # Workaround: pyexiv2's macOS wheel (2.16.1) links libexiv2.dylib to Homebrew's
+      # inih by absolute path (/opt/homebrew/opt/inih/lib/libINIReader.0.dylib)
+      # instead of bundling it, so EXIF extraction fails without it (OEC-78).
+      - name: Install inih (macOS, for pyexiv2)
+        if: runner.os == 'macOS'
+        run: brew install inih
+
       # Only this package, its dependencies and the root dev group, at the locked
       # versions. --no-editable installs the workspace packages as built wheels, so
       # tests run against what users install, and a package that imports something
