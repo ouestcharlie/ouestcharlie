@@ -15,12 +15,15 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.package }}
-    runs-on: ubuntu-22.04
+    name: ${{ matrix.package }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         package: [py-toolkit, whitebeard, wally]
+        # No Intel macOS: lancedb, pyexiv2 and ouestcharlie-imageproc publish no
+        # macosx_x86_64 wheel for Python 3.14, so the packages cannot install there.
+        os: [ubuntu-22.04, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -34,6 +37,13 @@ jobs:
       # `--group dev`; 0.13 needs `--group dev`).
       - name: Install uv
         run: pip install "uv~=0.13"
+
+      # Workaround: pyexiv2's macOS wheel (2.16.1) links libexiv2.dylib to Homebrew's
+      # inih by absolute path (/opt/homebrew/opt/inih/lib/libINIReader.0.dylib)
+      # instead of bundling it, so EXIF extraction fails without it (OEC-78).
+      - name: Install inih (macOS, for pyexiv2)
+        if: runner.os == 'macOS'
+        run: brew install inih
 
       # Only this package, its dependencies and the root dev group, at the locked
       # versions. --no-editable installs the workspace packages as built wheels, so
@@ -49,16 +59,22 @@ jobs:
         run: uv run --no-sync pytest -v
 
       # mypy reads its config from the current folder, so point it at the package's.
+      # It checks only the sys.platform branches of the system it runs on, hence on
+      # every OS.
       - name: Type check
         run: >-
           uv run --no-sync mypy
           --config-file packages/${{ matrix.package }}/pyproject.toml
           packages/${{ matrix.package }}/src
 
+      # The wheels are pure Python (py3-none-any): build once, on Linux. Uploading
+      # dist-<package> from every OS would also collide on the artifact name.
       - name: Build
+        if: matrix.os == 'ubuntu-22.04'
         run: uv build --package ouestcharlie-${{ matrix.package }} --out-dir dist
 
-      - uses: actions/upload-artifact@v7
+      - if: matrix.os == 'ubuntu-22.04'
+        uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.package }}
           path: dist/

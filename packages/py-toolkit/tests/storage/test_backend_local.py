@@ -2,7 +2,9 @@
 
 import asyncio
 import os
+import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -13,7 +15,12 @@ from ouestcharlie_toolkit.storage.backend import (
     backend_from_config,
 )
 from ouestcharlie_toolkit.storage.hashing import content_hash
-from ouestcharlie_toolkit.storage.local import LocalBackend
+from ouestcharlie_toolkit.storage.local import (
+    LocalBackend,
+    _match_dir_name,
+    _spelling_by_listing,
+    _spelling_on_disk,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -310,6 +317,181 @@ async def test_dir_exists_false_for_missing_file_or_outside(path: str) -> None:
         (Path(tmpdir) / "sub" / "a.txt").write_bytes(b"x")
         backend = LocalBackend(root=tmpdir)
         assert await backend.dir_exists(path) is False
+
+
+# ---------------------------------------------------------------------------
+# canonical_dir — the folder's spelling on disk
+# ---------------------------------------------------------------------------
+
+_NFD_NAME = unicodedata.normalize("NFD", "Été")
+_NFC_NAME = unicodedata.normalize("NFC", "Été")
+
+
+def _make_tree(root: Path) -> None:
+    """Sub/Inner, Sub/a.txt and a folder whose name is stored in NFD."""
+    (root / "Sub" / "Inner").mkdir(parents=True)
+    (root / "Sub" / "a.txt").write_bytes(b"x")
+    (root / _NFD_NAME).mkdir()
+
+
+def _skip_unless_case_insensitive(root: Path) -> None:
+    if not (root / "sub").is_dir():
+        pytest.skip("case-sensitive filesystem")
+
+
+def _skip_unless_form_insensitive(root: Path) -> None:
+    if not (root / _NFC_NAME).is_dir():
+        pytest.skip("filesystem distinguishes NFC and NFD names")
+
+
+def _symlink_dir_or_skip(link: Path, target: Path) -> None:
+    try:
+        os.symlink(target, link, target_is_directory=True)
+    except OSError as exc:  # Windows without developer mode
+        pytest.skip(f"cannot create symlinks: {exc}")
+
+
+_SPELLINGS = [
+    ("", ""),
+    (".", ""),
+    ("Sub", "Sub"),
+    ("Sub/", "Sub"),
+    ("./Sub/Inner", "Sub/Inner"),
+    ("Sub/./Inner/", "Sub/Inner"),
+]
+_NOT_FOLDERS = ["missing", "Sub/a.txt", "..", "/Sub", "Sub/../../x"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("path", "expected"), _SPELLINGS)
+async def test_canonical_dir_normalizes_structure(path: str, expected: str) -> None:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _make_tree(Path(tmpdir))
+        backend = LocalBackend(root=tmpdir)
+        assert await backend.canonical_dir(path) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", _NOT_FOLDERS)
+async def test_canonical_dir_none_for_missing_file_or_outside(path: str) -> None:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _make_tree(Path(tmpdir))
+        backend = LocalBackend(root=tmpdir)
+        assert await backend.canonical_dir(path) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["sub/inner", "SUB/INNER", "Sub/inner/"])
+async def test_canonical_dir_returns_stored_case(path: str) -> None:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _make_tree(Path(tmpdir))
+        _skip_unless_case_insensitive(Path(tmpdir))
+        backend = LocalBackend(root=tmpdir)
+        assert await backend.canonical_dir(path) == "Sub/Inner"
+
+
+@pytest.mark.asyncio
+async def test_canonical_dir_other_case_is_none_on_case_sensitive_fs() -> None:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _make_tree(Path(tmpdir))
+        if (Path(tmpdir) / "sub").is_dir():
+            pytest.skip("case-insensitive filesystem")
+        backend = LocalBackend(root=tmpdir)
+        assert await backend.canonical_dir("sub") is None
+
+
+@pytest.mark.asyncio
+async def test_canonical_dir_returns_stored_unicode_form() -> None:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        _make_tree(Path(tmpdir))
+        _skip_unless_form_insensitive(Path(tmpdir))
+        stored = next(p.name for p in Path(tmpdir).iterdir() if p.name not in ("Sub",))
+        backend = LocalBackend(root=tmpdir)
+        assert await backend.canonical_dir(_NFC_NAME) == stored
+        assert await backend.canonical_dir(_NFD_NAME) == stored
+
+
+@pytest.mark.asyncio
+async def test_canonical_dir_relative_to_root_given_in_other_case() -> None:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        (Path(tmpdir) / "Lib").mkdir()
+        _make_tree(Path(tmpdir) / "Lib")
+        _skip_unless_case_insensitive(Path(tmpdir) / "Lib")
+        backend = LocalBackend(root=Path(tmpdir) / "lib")
+        assert backend.root.name == "Lib"
+        assert await backend.canonical_dir("sub/inner") == "Sub/Inner"
+        assert await backend.canonical_dir("") == ""
+
+
+def test_spelling_by_listing_returns_stored_names() -> None:
+    """The listing walk LocalBackend uses where the OS has no call (Linux),
+    tested directly so it also runs on macOS and Windows. Compared as strings:
+    WindowsPath equality ignores case."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir).resolve()
+        _make_tree(root)
+        _skip_unless_case_insensitive(root)
+        expected = _spelling_on_disk(root) / "Sub" / "Inner"
+        assert str(_spelling_by_listing(root / "sub" / "INNER")) == str(expected)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only: realpath asks the OS there")
+def test_realpath_returns_stored_case_on_windows() -> None:
+    """LocalBackend relies on os.path.realpath giving the stored case on
+    Windows (GetFinalPathNameByHandleW). Compared as strings: WindowsPath
+    equality ignores case."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir).resolve()
+        _make_tree(root)
+        real = Path(os.path.realpath(root / "sub" / "INNER"))
+        assert real.name == "Inner"
+        assert real.parent.name == "Sub"
+
+
+@pytest.mark.asyncio
+async def test_canonical_dir_follows_symlink_inside_root_only() -> None:
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir) / "lib"
+        root.mkdir()
+        _make_tree(root)
+        (Path(tmpdir) / "outside").mkdir()
+        _symlink_dir_or_skip(root / "Link", root / "Sub")
+        _symlink_dir_or_skip(root / "Ext", Path(tmpdir) / "outside")
+        backend = LocalBackend(root=root)
+        assert await backend.canonical_dir("Link/Inner") == "Sub/Inner"
+        assert await backend.canonical_dir("Ext") is None
+
+
+# ---------------------------------------------------------------------------
+# Folder-name matching for the listing walk
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("typed", "names", "expected"),
+    [
+        ("trip", ["Trip", "trip"], "trip"),  # exact name wins
+        ("TRIP", ["Trip", "x"], "Trip"),  # single folded match
+        (_NFC_NAME, [_NFD_NAME], _NFD_NAME),  # Unicode form folded too
+        ("Trip", ["TRIP", "trip"], None),  # several folded matches
+        ("Trip", ["Other"], None),
+    ],
+)
+def test_match_dir_name(typed: str, names: list[str], expected: str | None) -> None:
+    assert _match_dir_name(typed, names) == expected
+
+
+def test_spelling_by_listing_prefers_exact_name() -> None:
+    """On a case-sensitive filesystem, Trip and trip are two folders: each
+    path keeps its own spelling."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir).resolve()
+        (root / "Trip").mkdir()
+        if (root / "trip").is_dir():
+            pytest.skip("case-insensitive filesystem: Trip and trip cannot coexist")
+        (root / "trip").mkdir()
+        assert _spelling_by_listing(root / "trip") == root / "trip"
+        assert _spelling_by_listing(root / "Trip") == root / "Trip"
 
 
 @pytest.mark.asyncio

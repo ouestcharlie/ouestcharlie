@@ -16,7 +16,7 @@ import pytest
 from ouestcharlie_toolkit import PHOTO_SUFFIXES
 from ouestcharlie_toolkit.index import PHOTO_SCHEMA, PHOTO_TABLE_NAME, LanceIndex, SummaryStore
 from ouestcharlie_toolkit.model import LOWEST_SCHEMA_VERSION, SCHEMA_VERSION, RootSummary
-from ouestcharlie_toolkit.storage import LocalBackend
+from ouestcharlie_toolkit.storage import METADATA_DIR, LocalBackend
 from ouestcharlie_toolkit.xmp import XmpStore, parse_xmp, serialize_xmp
 from PIL import Image
 
@@ -1540,6 +1540,58 @@ async def test_index_library_partitions_deleted_count(tmpdir: Path) -> None:
     assert result.partitions_deleted == 2
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("variant", ["2024/Trip/", "./2024/Trip", "2024/trip"])
+async def test_index_library_prunes_spelling_variant_keeping_metadata(
+    tmpdir: Path, variant: str
+) -> None:
+    """A stale key that is another spelling of a live folder (left by an older
+    scoped run) is removed from LanceDB without deleting the metadata
+    directory it shares with the live partition."""
+    (tmpdir / "2024" / "Trip").mkdir(parents=True)
+    (tmpdir / "2024" / "Trip" / "a.jpg").write_bytes(_MINIMAL_JPEG)
+    if variant == "2024/trip" and not (tmpdir / "2024" / "trip").is_dir():
+        pytest.skip("case-sensitive filesystem: the other case is not the same folder")
+    backend = LocalBackend(root=tmpdir)
+    await index_library(backend)
+    # What the older scoped run did: index the folder under the typed spelling.
+    lance_index = await LanceIndex.open(backend, PHOTO_TABLE_NAME)
+    await index_partition(backend, variant, lance_index=lance_index)
+    assert variant in await lance_index.list_partitions()
+    metadata = tmpdir / METADATA_DIR / "2024" / "Trip"
+    metadata_files = sorted(p.name for p in metadata.iterdir())
+    assert metadata_files  # the manifest the prune must keep
+
+    result = await index_library(backend)
+
+    assert result.partitions_deleted == 1
+    partitions = await (await LanceIndex.open(backend, PHOTO_TABLE_NAME)).list_partitions()
+    assert variant not in partitions
+    assert "2024/Trip" in partitions
+    assert sorted(p.name for p in metadata.iterdir()) == metadata_files
+
+
+@pytest.mark.asyncio
+async def test_index_library_prunes_deleted_folder_differing_only_by_case(tmpdir: Path) -> None:
+    """On a case-sensitive filesystem, ``2024/trip`` and ``2024/Trip`` are two
+    folders: deleting ``2024/trip`` prunes its metadata and keeps ``2024/Trip``'s."""
+    (tmpdir / "2024" / "Trip").mkdir(parents=True)
+    if (tmpdir / "2024" / "trip").is_dir():
+        pytest.skip("case-insensitive filesystem: Trip and trip cannot coexist")
+    (tmpdir / "2024" / "trip").mkdir()
+    (tmpdir / "2024" / "Trip" / "a.jpg").write_bytes(_MINIMAL_JPEG)
+    (tmpdir / "2024" / "trip" / "b.jpg").write_bytes(_MINIMAL_JPEG)
+    backend = LocalBackend(root=tmpdir)
+    await index_library(backend)
+    shutil.rmtree(tmpdir / "2024" / "trip")
+
+    result = await index_library(backend)
+
+    assert result.partitions_deleted == 1
+    assert not (tmpdir / METADATA_DIR / "2024" / "trip").exists()
+    assert (tmpdir / METADATA_DIR / "2024" / "Trip").is_dir()
+
+
 # ---------------------------------------------------------------------------
 # index_partition_scope — explicit multi-folder indexing
 # ---------------------------------------------------------------------------
@@ -1603,6 +1655,31 @@ async def test_index_partition_scope_accepts_existing_partition(tmpdir: Path, go
     result = await index_partition_scope(backend, [good])
 
     assert len(result.partitions) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "variant", ["2024/Trip", "2024/Trip/", "./2024/Trip", "2024/trip", "2024/TRIP"]
+)
+async def test_index_partition_scope_uses_on_disk_spelling(tmpdir: Path, variant: str) -> None:
+    """A scope entry spelled differently from the folder on disk (trailing
+    slash, ``./``, or other letter case, which a case-insensitive filesystem
+    opens anyway) reindexes the existing partition instead of adding a
+    second one under the typed spelling."""
+    (tmpdir / "2024" / "Trip").mkdir(parents=True)
+    (tmpdir / "2024" / "Trip" / "a.jpg").write_bytes(_MINIMAL_JPEG)
+    if variant in ("2024/trip", "2024/TRIP") and not (tmpdir / variant).is_dir():
+        pytest.skip("case-sensitive filesystem: the other case does not exist")
+    backend = LocalBackend(root=tmpdir)
+    await index_library(backend)
+    before = await (await LanceIndex.open(backend, PHOTO_TABLE_NAME)).list_partitions()
+    assert "2024/Trip" in before
+
+    result = await index_partition_scope(backend, [variant, "2024/Trip"])
+
+    assert len(result.partitions) == 1  # both entries name the same folder
+    after = await (await LanceIndex.open(backend, PHOTO_TABLE_NAME)).list_partitions()
+    assert after == before
 
 
 @pytest.mark.asyncio

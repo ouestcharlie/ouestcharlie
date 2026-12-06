@@ -140,6 +140,7 @@ One `uv.lock` and one `.venv` at the repo root; each package keeps its own `pypr
 - Test against both local filesystem and cloud storage backends
 - Validate MCP communication between Woof and agents
 - Check XMP sidecar consistency
+- CI runs every package's tests and mypy on Linux, macOS (arm64) and Windows. A test that cannot apply to a system skips with a reason naming it. Locally, `mypy --platform win32|linux|darwin` checks the other systems' `sys.platform` branches.
 
 ## Current Phase: Implementation
 

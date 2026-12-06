@@ -9,7 +9,8 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import AsyncIterator
+import unicodedata
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from ouestcharlie_toolkit.storage.layout import METADATA_DIR
 
 if sys.platform == "win32":
     import msvcrt as _msvcrt
+    from typing import IO
 
     class _CrossProcessLock:
         """Exclusive cross-process lock on a sidecar ``.lock`` file (Windows).
@@ -44,7 +46,7 @@ if sys.platform == "win32":
 
         def __init__(self, lock_path: Path) -> None:
             self._lock_path = lock_path
-            self._fd = None
+            self._fd: IO[str] | None = None
 
         def __enter__(self) -> _CrossProcessLock:
             self._fd = open(self._lock_path, "a")  # noqa: SIM115
@@ -53,6 +55,7 @@ if sys.platform == "win32":
             return self
 
         def __exit__(self, *_: object) -> None:
+            assert self._fd is not None
             self._fd.seek(0)
             _msvcrt.locking(self._fd.fileno(), _msvcrt.LK_UNLCK, 1)
             self._fd.close()
@@ -110,6 +113,91 @@ def _atomic_replace(src: Path, dst: Path) -> None:
             time.sleep(0.01 * (2**attempt))  # 10 ms, 20 ms, 40 ms, 80 ms
 
 
+def _strip_extended_prefix(path: Path) -> Path:
+    r"""Drop the Windows ``\\?\`` extended-length prefix, if any.
+
+    On Windows, Path.resolve() may add it to longer paths even when the
+    shorter root path was resolved without it.
+    """
+    text = str(path)
+    if sys.platform == "win32" and text.startswith("\\\\?\\"):
+        return Path(text[4:])
+    return path
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    r"""``path.is_relative_to(root)``, ignoring the Windows ``\\?\`` prefix on both."""
+    return _strip_extended_prefix(path).is_relative_to(_strip_extended_prefix(root))
+
+
+# ---------------------------------------------------------------------------
+# On-disk spelling of a folder path
+# ---------------------------------------------------------------------------
+# Path.resolve() / os.path.realpath() keep the spelling as typed on macOS and
+# Linux: Python resolves symlinks itself and never asks the OS for stored
+# names. POSIX has no call for it, so each platform gets its own way. On
+# Windows, realpath does ask the OS.
+
+
+def _fold_name(name: str) -> str:
+    """Comparison key for a folder name on storage that ignores case and
+    Unicode form: NFC, then ``casefold()``."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def _match_dir_name(typed: str, names: Iterable[str]) -> str | None:
+    """Pick the stored folder name that ``typed`` opens, among ``names``.
+
+    An exact name wins. Otherwise the single name equal to ``typed`` after
+    folding case and Unicode form. None if there is no such name, or several.
+    """
+    names = list(names)
+    if typed in names:
+        return typed
+    folded = _fold_name(typed)
+    matches = [n for n in names if _fold_name(n) == folded]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _spelling_by_listing(path: Path) -> Path:
+    """Rebuild an existing, resolved folder path from its anchor, taking each
+    component's stored name from a listing of its parent."""
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        try:
+            with os.scandir(current) as entries:
+                names = [e.name for e in entries if e.is_dir()]
+        except OSError:  # a parent that can be traversed but not listed
+            names = []
+        current /= _match_dir_name(part, names) or part
+    return current
+
+
+def _spelling_on_disk(path: Path) -> Path:
+    """Return an existing, resolved folder path as spelled on disk.
+
+    macOS: ``F_GETPATH`` on the open folder gives the stored case and Unicode
+    form. Windows: ``os.path.realpath`` asks the OS for the final path
+    (``GetFinalPathNameByHandleW``), which is spelled as stored. Linux: a
+    listing walk.
+    """
+    if sys.platform == "win32":
+        return Path(os.path.realpath(path))
+    if sys.platform == "darwin":
+        import fcntl
+
+        try:
+            fd = os.open(path, os.O_RDONLY)
+        except OSError:
+            return _spelling_by_listing(path)
+        try:
+            raw = fcntl.fcntl(fd, fcntl.F_GETPATH, bytes(1024))
+        finally:
+            os.close(fd)
+        return Path(os.fsdecode(raw.split(b"\0", 1)[0]))
+    return _spelling_by_listing(path)
+
+
 class LocalBackend:
     """Local filesystem backend using pathlib for file operations."""
 
@@ -130,26 +218,17 @@ class LocalBackend:
             raise FileNotFoundError(f"Backend root does not exist: {self.root}")
         if not self.root.is_dir():
             raise NotADirectoryError(f"Backend root is not a directory: {self.root}")
+        # Stored spelling, so that canonical_dir() results (also stored
+        # spellings) are relative to it on case-insensitive filesystems.
+        self.root = _spelling_on_disk(self.root)
 
     def _resolve(self, path: str) -> Path:
         """Resolve a relative path to an absolute path within the root."""
         full_path = (self.root / path).resolve()
         # Security check: ensure the resolved path is within root.
-        # On Windows, Path.resolve() may add a \\?\ extended-length prefix to
-        # longer paths even when the shorter root path was resolved without it.
-        # Strip that prefix on both sides so is_relative_to works reliably
-        # regardless of total path length.  Case differences are still handled
-        # correctly by pathlib on case-insensitive filesystems.
-        root_check = self.root
-        full_check = full_path
-        if sys.platform == "win32":
-            r = str(root_check)
-            if r.startswith("\\\\?\\"):
-                root_check = Path(r[4:])
-            f = str(full_check)
-            if f.startswith("\\\\?\\"):
-                full_check = Path(f[4:])
-        if not full_check.is_relative_to(root_check):
+        # Case differences are still handled correctly by pathlib on
+        # case-insensitive filesystems.
+        if not _is_within(full_path, self.root):
             raise ValueError(
                 f"Path '{path}' escapes backend root '{self.root}' when resolved as '{full_path}'"
             )
@@ -355,6 +434,31 @@ class LocalBackend:
             return False
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(None, full_path.is_dir)
+
+    async def canonical_dir(self, path: str) -> str | None:
+        """Return the folder's path as spelled on disk, or None (see Backend).
+
+        Symlinks are followed, as everywhere in this backend: a link to a
+        folder inside the root gives the target's path, one leaving the root
+        gives None.
+        """
+        try:
+            full_path = self._resolve(path)
+        except ValueError:
+            return None
+
+        def _inner() -> str | None:
+            if not full_path.is_dir():
+                return None
+            spelled = _strip_extended_prefix(_spelling_on_disk(full_path))
+            root = _strip_extended_prefix(self.root)
+            if not spelled.is_relative_to(root):
+                return None
+            relative = spelled.relative_to(root).as_posix()
+            return "" if relative == "." else relative
+
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(None, _inner)
 
     async def delete(self, path: str) -> None:
         """Delete a file."""

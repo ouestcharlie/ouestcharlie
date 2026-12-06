@@ -46,6 +46,8 @@ Agents import from a sub-package `__init__` and never use a `_private` name. The
 
 **Cross-process locking**: `write_conditional` holds two locks simultaneously for the stat-check + rename — a per-path `threading.Lock` (required on macOS/BSD where `flock` is per-process and does not serialize threads within the same process) and a `_CrossProcessLock` on a `<filename>.lock` sidecar file. Lock files are always created inside `.ouestcharlie/`, never next to original photos.
 
+**Canonical folder paths**: a path typed by a user goes through `canonical_dir(path)` before it is used as a partition key (LanceDB `partition` column, `.ouestcharlie/<partition>/`). It returns the folder's spelling in storage, or `None` if it is not a folder of the library. Otherwise a case-insensitive filesystem opens `2024/trip` as `2024/Trip`, and the typed spelling becomes a second partition key. `Path.resolve()` does not fix the spelling, so `LocalBackend` gets it from the OS (see `local.py`).
+
 **Cloud-Mounted Backend**: overrides `read()` with an exponential-backoff retry loop — Windows CF API may return partial data for dehydrated placeholder files.
 
 ## LanceDB Columnar Index (`index/`)

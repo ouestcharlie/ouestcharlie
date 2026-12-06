@@ -153,7 +153,9 @@ class WhitebeardAgent(AgentBase):
                 partition_scope: Folder paths to index, relative to the
                     library root, e.g. ``["2024/2024-07", "2024/2024-08"]``.
                     Every entry must be an existing folder, otherwise the
-                    run fails before indexing anything.
+                    run fails before indexing anything. Entries are matched
+                    to the folder's spelling on disk (letter case on
+                    case-insensitive filesystems, trailing slash).
                 force_extract_exif: Re-extract EXIF and overwrite existing
                     XMP sidecars.  Defaults to False.
                 generate_thumbnails: Generate ``thumbnails.avif`` AVIF grids

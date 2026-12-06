@@ -617,6 +617,7 @@ The Python code is split across three kinds of repository:
 
 - **One workspace, independent packages**: the three agent packages share one `uv.lock` and one development environment, but each keeps its own `pyproject.toml`, dependencies, PyPI name and wheel. An agent depends on the toolkit like any other package (`ouestcharlie-py-toolkit~=X.Y`); inside the workspace that dependency resolves to the local source.
 - **One shared version**: the three packages always have the same version. One `vX.Y.Z` tag publishes all three, even if one of them has no change.
+- **CI on every supported system**: each package's tests and mypy run on Linux, macOS (arm64) and Windows, one job per package and system, on every pull request and before every release. The wheels are pure Python, so they are built once, on Linux. No Intel macOS: some native dependencies have no wheel for it.
 - **Woof gets the agents from PyPI**, as end users do, pinned with `~=`. For development it uses editable path sources pointing at a `ouestcharlie` checkout next to the Woof one (`../ouestcharlie/packages/...`).
 - **imageproc has its own version line**, since it changes for different reasons (native build, wire protocol) than the agents.
 
