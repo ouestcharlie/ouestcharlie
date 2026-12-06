@@ -30,8 +30,12 @@ async def test_read_prioritizes_full_extension_sidecar():
     with tempfile.TemporaryDirectory() as tmpdir:
         root = Path(tmpdir)
         (root / "photo.jpg").write_bytes(b"data")
-        (root / "photo.xmp").write_text(serialize_xmp(XmpSidecar(content_hash="stripped-hash")))
-        (root / "photo.jpg.xmp").write_text(serialize_xmp(XmpSidecar(content_hash="full-ext-hash")))
+        (root / "photo.xmp").write_text(
+            serialize_xmp(XmpSidecar(content_hash="stripped-hash")), encoding="utf-8"
+        )
+        (root / "photo.jpg.xmp").write_text(
+            serialize_xmp(XmpSidecar(content_hash="full-ext-hash")), encoding="utf-8"
+        )
         store = XmpStore(LocalBackend(root=tmpdir))
 
         sidecar, _ = await store.read("photo.jpg")
@@ -45,7 +49,9 @@ async def test_read_falls_back_to_stripped_extension_sidecar():
     with tempfile.TemporaryDirectory() as tmpdir:
         root = Path(tmpdir)
         (root / "photo.jpg").write_bytes(b"data")
-        (root / "photo.xmp").write_text(serialize_xmp(XmpSidecar(content_hash="stripped-hash")))
+        (root / "photo.xmp").write_text(
+            serialize_xmp(XmpSidecar(content_hash="stripped-hash")), encoding="utf-8"
+        )
         store = XmpStore(LocalBackend(root=tmpdir))
 
         sidecar, _ = await store.read("photo.jpg")
@@ -69,7 +75,7 @@ async def test_read_resolves_first_existing_candidate(present: tuple[str, ...]):
         root = Path(tmpdir)
         (root / "photo.jpg").write_bytes(b"data")
         for name in present:
-            (root / name).write_text(serialize_xmp(XmpSidecar(content_hash=name)))
+            (root / name).write_text(serialize_xmp(XmpSidecar(content_hash=name)), encoding="utf-8")
         store = XmpStore(LocalBackend(root=tmpdir))
 
         sidecar, version = await store.read("photo.jpg")
@@ -159,7 +165,9 @@ async def test_naive_sidecar_date_recovers_offset_from_photo_exif():
             2026, 2, 21, 13, 3, 10, 140000, tzinfo=timezone(timedelta(hours=1))
         )
         # Not written back on read.
-        assert "2026:02:21 13:03:10.140" in (Path(tmpdir) / "001.jpg.xmp").read_text()
+        assert "2026:02:21 13:03:10.140" in (Path(tmpdir) / "001.jpg.xmp").read_text(
+            encoding="utf-8"
+        )
 
 
 @pytest.mark.asyncio

@@ -686,7 +686,8 @@ def test_serialize_xmp_empty_tags_omits_hierarchical_subject():
 async def test_store_read_applies_excluded_tag_prefixes():
     with tempfile.TemporaryDirectory() as tmpdir:
         (Path(tmpdir) / "a.jpg.xmp").write_text(
-            _tags_xmp(["darktable|format|jpg", "Lightroom|Internal|x", "Family"], None)
+            _tags_xmp(["darktable|format|jpg", "Lightroom|Internal|x", "Family"], None),
+            encoding="utf-8",
         )
         default_store = XmpStore(LocalBackend(root=tmpdir))
         s, _ = await default_store.read("a.jpg")
