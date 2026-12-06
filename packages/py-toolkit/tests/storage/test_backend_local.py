@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import sys
 import tempfile
 import unicodedata
 from pathlib import Path
@@ -423,13 +424,28 @@ async def test_canonical_dir_relative_to_root_given_in_other_case() -> None:
 
 
 def test_spelling_by_listing_returns_stored_names() -> None:
-    """The listing walk LocalBackend uses where the OS has no call (all but
-    macOS), tested directly so it also runs on macOS."""
+    """The listing walk LocalBackend uses where the OS has no call (Linux),
+    tested directly so it also runs on macOS and Windows. Compared as strings:
+    WindowsPath equality ignores case."""
     with tempfile.TemporaryDirectory() as tmpdir:
         root = Path(tmpdir).resolve()
         _make_tree(root)
         _skip_unless_case_insensitive(root)
-        assert _spelling_by_listing(root / "sub" / "INNER") == _spelling_on_disk(root) / "Sub/Inner"
+        expected = _spelling_on_disk(root) / "Sub" / "Inner"
+        assert str(_spelling_by_listing(root / "sub" / "INNER")) == str(expected)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only: realpath asks the OS there")
+def test_realpath_returns_stored_case_on_windows() -> None:
+    """LocalBackend relies on os.path.realpath giving the stored case on
+    Windows (GetFinalPathNameByHandleW). Compared as strings: WindowsPath
+    equality ignores case."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir).resolve()
+        _make_tree(root)
+        real = Path(os.path.realpath(root / "sub" / "INNER"))
+        assert real.name == "Inner"
+        assert real.parent.name == "Sub"
 
 
 @pytest.mark.asyncio

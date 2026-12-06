@@ -80,8 +80,8 @@ matching, is in `local.py`.
   - **macOS:** `fcntl.fcntl(fd, fcntl.F_GETPATH, …)` on the folder opened with
     `os.open(…, O_RDONLY)`. Checked: it returns the stored case and the stored Unicode
     form (NFD on disk for a name typed in NFC).
-  - **Windows:** `os.path.realpath`, if a test on Windows confirms it returns the stored
-    case (it calls `GetFinalPathNameByHandleW`); otherwise the walk below.
+  - **Windows:** `os.path.realpath`, which asks the OS for the final path
+    (`GetFinalPathNameByHandleW`), spelled as stored.
   - **Other platforms (Linux):** a component walk with `os.scandir`: for each component,
     an exact name wins; otherwise the single child whose name is equal after NFC +
     `casefold()` is taken. Linux has case-insensitive storage too (ext4/f2fs folders with
@@ -218,8 +218,11 @@ case-insensitive filesystem; exact name kept when two folders differ only by cas
     declarations. The matching (`_fold_name`, `_match_dir_name`) is private to
     `local.py`. A future backend gets its own implementation, or the helper back, when
     needed.
-  - **Windows:** uses the listing walk; `os.path.realpath` is not used until confirmed on
-    Windows (Verification).
+  - **Windows:** first used the listing walk. Once Windows CI existed (OEC-73c), switched
+    to `os.path.realpath`, with a Windows-only test that checks the assumption directly
+    (`test_realpath_returns_stored_case_on_windows`, compares strings: `WindowsPath`
+    equality ignores case). The `canonical_dir` case tests also run on Windows (NTFS
+    ignores case).
   - **A component the walk cannot match** although the folder exists (storage that folds
     names some other way) is kept as typed instead of giving `None`: the folder exists, so
     "not found" would be wrong.
@@ -229,17 +232,17 @@ case-insensitive filesystem; exact name kept when two folders differ only by cas
   - The Windows `\\?\` prefix handling of `_resolve` moved to `_strip_extended_prefix` /
     `_is_within`, also used by `canonical_dir`.
   - Extra tests: the listing walk (`_spelling_by_listing`) is tested directly so it runs on
-    macOS too; `./2024/Trip` added to the prune variants.
+    macOS and Windows too; `./2024/Trip` added to the prune variants.
 
 ---
 
 ## Verification
 
 - `uv run --directory packages/py-toolkit pytest` and
-  `uv run --directory packages/whitebeard pytest` pass on macOS (the case tests run) and in
-  Linux CI (the case tests skip, the slash tests run).
-- On Windows, before choosing the Windows branch of section 2: `os.path.realpath` on a
-  folder typed in another case returns the stored case. If not, Windows uses the walk.
+  `uv run --directory packages/whitebeard pytest` pass in CI on macOS and Windows (the case
+  tests run) and Linux (the case tests skip, the slash and case-sensitive tests run).
+- Windows CI: `test_realpath_returns_stored_case_on_windows` passes. If it fails, Windows
+  goes back to the listing walk.
 - On macOS: full index of a library with folder `2024/Trip`, then Woof `index_library` with
   `partition_scope=["2024/trip"]` and `["2024/Trip/"]`. LanceDB still lists only
   `2024/Trip`; search returns each photo once.

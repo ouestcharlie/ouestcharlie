@@ -135,7 +135,8 @@ def _is_within(path: Path, root: Path) -> bool:
 # ---------------------------------------------------------------------------
 # Path.resolve() / os.path.realpath() keep the spelling as typed on macOS and
 # Linux: Python resolves symlinks itself and never asks the OS for stored
-# names. POSIX has no call for it, so each platform gets its own way.
+# names. POSIX has no call for it, so each platform gets its own way. On
+# Windows, realpath does ask the OS.
 
 
 def _fold_name(name: str) -> str:
@@ -176,9 +177,12 @@ def _spelling_on_disk(path: Path) -> Path:
     """Return an existing, resolved folder path as spelled on disk.
 
     macOS: ``F_GETPATH`` on the open folder gives the stored case and Unicode
-    form. Elsewhere: a listing walk. (Windows ``os.path.realpath`` may already
-    give the stored case: to confirm on Windows before using it.)
+    form. Windows: ``os.path.realpath`` asks the OS for the final path
+    (``GetFinalPathNameByHandleW``), which is spelled as stored. Linux: a
+    listing walk.
     """
+    if sys.platform == "win32":
+        return Path(os.path.realpath(path))
     if sys.platform == "darwin":
         import fcntl
 
