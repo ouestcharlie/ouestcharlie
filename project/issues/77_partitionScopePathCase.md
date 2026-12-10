@@ -1,6 +1,6 @@
 # OEC-77: Scoped reindex adds a duplicate partition when the path is spelled differently
 
-#status:ongoing
+#status:done
 
 Status flow: draft (write spec) -> open (review spec) -> todo (spec validated) -> ongoing (implementation started) -> done (merged)
 
@@ -254,4 +254,4 @@ case-insensitive filesystem; exact name kept when two folders differ only by cas
   `partition_scope=["2024/trip"]` and `["2024/Trip/"]`. LanceDB still lists only
   `2024/Trip`; search returns each photo once.
 - On a library already hit by the bug: one full `index_library` reports the extra keys in
-  `partitionsDeleted`, and the gallery still shows the folder's thumbnails afterwards.
+  `partitionsDeleted`, and the gallery still shows the folder's thumbnails afterwards. -> CONFIRMED
