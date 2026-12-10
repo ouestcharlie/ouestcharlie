@@ -612,7 +612,7 @@ The Python code is split across three kinds of repository:
 | Repository | Contents | Released as |
 |---|---|---|
 | `ouestcharlie` (this repo) | Architecture docs, and the agents as one [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/) under `packages/`: the toolkit (`py-toolkit`), Whitebeard and Wally | Three PyPI packages (`ouestcharlie-py-toolkit`, `ouestcharlie-whitebeard`, `ouestcharlie-wally`), one wheel each |
-| `ouestcharlie-woof` | Woof: MCP server, gallery UI, agent orchestration, MCPB bundle and Claude plugin | `ouestcharlie-woof` on PyPI, MCPB bundle, plugin |
+| `ouestcharlie-woof` | Woof: MCP server, gallery UI, agent orchestration, MCPB bundle and Claude plugin | `ouestcharlie-woof` on PyPI; the `.mcpb` and the `.plugin` (server + skills) attached to the GitHub release, both running the PyPI package at the same version |
 | `ouestcharlie-imageproc` | Rust `image-proc` coprocessor | `ouestcharlie-imageproc` on PyPI (platform wheels) |
 
 - **One workspace, independent packages**: the three agent packages share one `uv.lock` and one development environment, but each keeps its own `pyproject.toml`, dependencies, PyPI name and wheel. An agent depends on the toolkit like any other package (`ouestcharlie-py-toolkit~=X.Y`); inside the workspace that dependency resolves to the local source.

@@ -12,6 +12,8 @@ REPOS ?= 110
 PR_BASE ?=
 
 WOOF := ../ouestcharlie-woof
+# Claude plugin shipped in the Woof repo: server (.mcp.json) and skills, same version as Woof
+WOOF_PLUGIN := woof-photo-workflows
 IMAGEPROC := ../ouestcharlie-imageproc
 
 # Workspace packages (one shared version, see `bump`)
@@ -96,7 +98,10 @@ test:
 ##   100: the three workspace packages, all to VERSION (one shared version), and the
 ##        `~=` pins on them in the packages and in Woof. Then `uv lock`: the lock file
 ##        records the workspace packages' versions, and CI syncs with --locked.
-##   010: Woof's own version (pyproject.toml, pyproject_packaging.toml, manifest.json).
+##   010: Woof's own version (pyproject.toml, pyproject_packaging.toml, manifest.json,
+##        server.json) and its Claude plugin (plugin.json, marketplace.json). The command in
+##        manifest.json and the plugin's .mcp.json takes `ouestcharlie-woof~=X.Y.0`: any
+##        patch release of the same minor version.
 ##   001: imageproc to IMAGEPROC_VERSION (its own version line): pyproject.toml and
 ##        image-proc/Cargo.toml (+ Cargo.lock), then `uv lock`. py-toolkit's
 ##        `ouestcharlie-imageproc~=` pin is not changed: raise it once the new imageproc
@@ -131,7 +136,16 @@ bump:
 		pkg=$$(grep '^name = ' $(WOOF)/pyproject.toml | sed 's/^name = "\(.*\)"/\1/'); \
 		if [ -f "$(WOOF)/manifest.json" ]; then \
 			sed -i '' 's/"version": "[0-9][0-9.]*"/"version": "$(VERSION)"/' $(WOOF)/manifest.json; \
-			sed -i '' "s/$$pkg==[0-9][0-9.]*/$$pkg==$(VERSION)/" $(WOOF)/manifest.json; \
+			sed -i '' -E "s/$$pkg(==|~=)[0-9][0-9.]*/$$pkg~=$$compat.0/" $(WOOF)/manifest.json; \
+		fi; \
+		if [ -f "$(WOOF)/server.json" ]; then \
+			sed -i '' "/\"identifier\": \"$$pkg\"/,/\"version\"/ s/\"version\": \"[0-9][0-9.]*\"/\"version\": \"$(VERSION)\"/" $(WOOF)/server.json; \
+		fi; \
+		plugin=$(WOOF)/plugins/$(WOOF_PLUGIN); \
+		if [ -d "$$plugin" ]; then \
+			sed -i '' -E "s/$$pkg(==|~=)[0-9][0-9.]*/$$pkg~=$$compat.0/" $$plugin/.mcp.json; \
+			sed -i '' 's/"version": "[0-9][0-9.]*"/"version": "$(VERSION)"/' $$plugin/.claude-plugin/plugin.json; \
+			sed -i '' '/"name": "$(WOOF_PLUGIN)"/,/"version"/ s/"version": "[0-9][0-9.]*"/"version": "$(VERSION)"/' $(WOOF)/.claude-plugin/marketplace.json; \
 		fi; \
 	fi; \
 	if ($(call bit_set,1) || $(call bit_set,2)) && [ -f "$(WOOF)/pyproject.toml" ]; then \
