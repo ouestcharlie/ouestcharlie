@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ouestcharlie-wally"
-version = "0.19.0"
+version = "0.19.1"
 description = "OuEstCharlie Wally — photo search/consumption agent"
 requires-python = ">=3.14"
 readme = "README.md"
@@ -38,6 +38,9 @@ ouestcharlie-py-toolkit = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/wally"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/README.md", "/LICENSE"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "strict"
