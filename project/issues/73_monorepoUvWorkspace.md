@@ -1,6 +1,6 @@
 # OEC-73: Merge py-toolkit, Whitebeard and Wally into the ouestcharlie repo as a uv workspace
 
-#status:ongoing
+#status:done
 
 Status flow: draft (write spec) -> open (review spec) -> todo (spec validated) -> ongoing (implementation started) -> done (merged)
 
@@ -441,7 +441,7 @@ grep -rnE "github.com/ouestcharlie/ouestcharlie-(py-toolkit|wally|whitebeard)" \
   once, with no rerun needed. `ouestcharlie-py-toolkit`, `ouestcharlie-whitebeard` and
   `ouestcharlie-wally` 0.18.0 are on PyPI (wheel and sdist each). Installing the three from
   PyPI in a clean Python 3.14 venv works and all three import.
-- **Remaining:** end of the transition period (section 8), once a few more releases have
+- **2026-12-19:** end of the transition period (section 8), once a few more releases have
   gone out from the monorepo with no issue (Decision 5): remove the old repos' trusted
   publishers on PyPI, then archive the three repos.
 
