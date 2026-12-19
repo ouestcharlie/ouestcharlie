@@ -34,102 +34,16 @@ from wally.searcher import (
     get_summary,
     search_photos,
 )
+from wally.tool_docs import (
+    FIELD_FORMAT,
+    FILTER_SYNTAX_DOC,
+    SORT_SYNTAX_DOC,
+    full_text_columns,
+    searchable_fields,
+    sortable_field_names,
+)
 
 _log = logging.getLogger(__name__)
-
-# Human-readable filter-format description per field type, surfaced by
-# list_search_fields. Must cover every FieldType member (enforced by test) —
-# a missing entry makes list_search_fields raise KeyError for the whole call.
-_FIELD_FORMAT: dict[FieldType, str] = {
-    FieldType.DATE_RANGE: (
-        'object with optional "min" and/or "max" (ISO 8601 string; '
-        'partial dates supported: "2024", "2024-07", "2024-07-14"; '
-        'time-of-day supported via a "T" component: '
-        '"2024-07-14T18", "2024-07-14T18:30", "2024-07-14T18:30:00")'
-    ),
-    FieldType.INT_RANGE: 'object with optional "min" and/or "max" (integer)',
-    FieldType.FLOAT_RANGE: 'object with optional "min" and/or "max" (float)',
-    FieldType.STRING_COLLECTION: (
-        "list of strings (AND semantics — all must be present); for tags, a "
-        '"|"-separated path matches its whole subtree, a bare name matches at any level, '
-        "and matching ignores case"
-    ),
-    FieldType.STRING_MATCH: (
-        "string (case-insensitive substring match) or "
-        '{"value": "...", "mode": "startswith"|"contains"|"exact"}'
-    ),
-    FieldType.BOOL: "boolean (true/false); photos with no value are excluded",
-    FieldType.TEXT: "full-text search — use full_text_filter, not filters",
-    FieldType.GPS_BOX: (
-        '{"minLat": float, "maxLat": float, "minLon": float, "maxLon": float} '
-        "— decimal degrees bounding box; photos outside the box are excluded. "
-        "All bounds optional (open-ended)."
-    ),
-    FieldType.DESCRIPTIVE: "not yet implemented",
-}
-
-# Shared filter-syntax documentation, embedded in both search_photos and
-# get_summary's docstrings so the `all`/`any`/leaf syntax is documented once.
-# Kept textually identical to Woof's copy of the same constant so the two MCP
-# layers present the same filter/full-text vocabulary. Sort documentation lives
-# in _SORT_SYNTAX_DOC (search_photos only) — get_summary has no sort argument.
-_FILTER_SYNTAX_DOC = """\
-filters: Filter expression. Three forms are accepted:
-
-    **Single field** — one ``{"fieldName": value}`` dict::
-
-        # media captured during an activity — full timestamps on both bounds
-        {"dateTaken": {"min": "2026-07-15T07:46:41", "max": "2026-07-15T09:37:05"}}
-
-    **``{"all": [...]}``** — AND group (all must match)::
-
-        # 4K Nikon shots in 2024
-        {"all": [
-            {"dateTaken": {"min": "2024", "max": "2024"}},
-            {"make": "nikon"},
-            {"width": {"min": 3840}}
-        ]}
-
-    **``{"any": [...]}``** — OR group (at least one must match)::
-
-        # Photos shot on Nikon OR Canon
-        {"any": [{"make": "nikon"}, {"make": "canon"}]}
-
-    Groups can be nested::
-
-        # 2024 photos on Nikon OR Canon
-        {"all": [
-            {"dateTaken": {"min": "2024", "max": "2024"}},
-            {"any": [{"make": "nikon"}, {"make": "canon"}]}
-        ]}
-
-    Tags are hierarchical paths separated by "|" (e.g. "Places|Europe|France").
-    A path matches that tag and everything below it; a bare name matches that
-    name at any level of the hierarchy. Matching ignores case ("paris" finds
-    "Paris"). Tags are cumulative (AND relationship):
-        # everything tagged Famille AND Vacances
-        {"tags": ["Famille", "Vacances"]}
-        # everything under Places > Europe, at any depth
-        {"tags": ["Places|Europe"]}
-full_text_filter: Full-text search over one or more TEXT-typed
-    fields. Schema::
-
-        {"query": "Canyon", "columns": ["description"]}
-
-    ``query`` is a single search string applied across all listed
-    columns. ``columns`` must be entry_attr names of TEXT-typed
-    fields (see ``list_search_fields`` → ``full_text_search.fields``).
-    Results are relevance-ranked and each match includes ``_score``.
-    Compatible with ``filters`` (SQL predicates applied on top of FTS)."""
-
-# Sort documentation for search_photos only. Kept textually identical to Woof's
-# copy. Not part of _FILTER_SYNTAX_DOC because get_summary shares that block and
-# accepts no sort argument.
-_SORT_SYNTAX_DOC = """\
-sort_by: Field name to sort results by — one of the ``list_search_fields``
-    names marked ``sortable`` (e.g. ``dateTaken``, ``rating``). Defaults to
-    ``dateTaken``. Unknown or non-sortable names are rejected.
-sort_order: ``asc`` or ``desc`` (default ``desc``)."""
 
 
 class WallyAgent(AgentBase):
@@ -137,7 +51,6 @@ class WallyAgent(AgentBase):
 
     Receives ``WOOF_BACKEND_CONFIG`` from the environment (set by Woof before
     launching). Exposes MCP tools:
-    - ``list_search_fields``: returns all queryable fields with types and formats.
     - ``get_summary``: aggregate stats (count, date/rating/GPS ranges, tag facets)
       over photos matching a filter expression — same filter syntax as
       ``search_photos``. Computed at query time from the LanceDB index, no
@@ -155,50 +68,6 @@ class WallyAgent(AgentBase):
 
     def _register_tools(self) -> None:
         mcp = self.mcp
-
-        @mcp.tool()
-        async def list_search_fields() -> dict[str, Any]:
-            """List all searchable photo fields with their types and filter formats.
-
-            Returns a ``fields`` list of descriptors. Use the field names and formats
-            described here when constructing the ``filters`` argument for
-            ``search_photos``. The same ``name`` values are used as ``sort_by`` keys —
-            only fields marked ``sortable`` may be passed to ``sort_by``.
-
-            Returns:
-                ``fields`` — list of field descriptors, each with:
-                    ``name`` — field name to use as key in ``filters`` and as ``sort_by``.
-                    ``type`` — semantic type (DATE_RANGE, INT_RANGE, STRING_COLLECTION,
-                        STRING_MATCH, GPS_BOX, DESCRIPTIVE).
-                    ``filterFormat`` — description of the expected value format.
-                    ``sortable`` — True if this field can be used as a ``sort_by`` key.
-            """
-            sql_fields = [
-                {
-                    "name": fdef.name,
-                    "type": fdef.type.name,
-                    "filterFormat": _FIELD_FORMAT[fdef.type],
-                    "sortable": is_sortable(fdef),
-                }
-                for fdef in PHOTO_FIELDS
-                if fdef.type is not FieldType.TEXT
-            ]
-            text_fields = [
-                {"name": fdef.name, "column": fdef.entry_attr, "label": fdef.label or fdef.name}
-                for fdef in PHOTO_FIELDS
-                if fdef.type is FieldType.TEXT
-            ]
-            return {
-                "fields": sql_fields,
-                "full_text_search": {
-                    "description": (
-                        "Search across one or more text fields with a single query string. "
-                        "Results are relevance-ranked and include a _score per match. "
-                        'Pass via full_text_filter={"query": "...", "columns": [...]}.'
-                    ),
-                    "fields": text_fields,
-                },
-            }
 
         async def _get_summary_tool(
             filters: dict[str, Any] | None = None,
@@ -235,35 +104,18 @@ class WallyAgent(AgentBase):
         # __doc__ immediately to build the tool description.
         _get_summary_tool.__doc__ = f"""Compute aggregate statistics for photos matching a filter.
 
-            Returns count, per-field ranges (date, rating, width/height,
-            duration, GPS bounding box), categorical facets (media type, video
-            codec, tags), and boolean counts (has-audio). An empty ``filters``
-            summarizes the whole library. Scope it to a query using the filter,
-            optionally combined with ``full_text_filter`` — same semantics as
-            ``search_photos``.
-
-            Use ``list_search_fields`` to discover all available fields and
-            their expected filter formats.
+            An empty ``filters`` summarizes the whole library.
 
             Args:
-                {_FILTER_SYNTAX_DOC}
+                {FILTER_SYNTAX_DOC}
 
             Returns:
-                ``mediaCount`` — number of matching items.
-                Per-field range stats (``dateTaken``, ``rating``, ``width``,
-                ``height``, ``durationSeconds``, ``gps``), each present only if at
-                least one matching item has a value for that field. Ranges carry
-                ``{{"type": "date_range"|"int_range"|"float_range", "min", "max"}}``.
-                Categorical facets (``mediaType``, ``videoCodec``, ``tags``) —
-                ``{{"type": "string_facets"|"tag_facets", "counts": {{value: count}}}}``.
-                ``tags`` counts are per hierarchy node: keys are tag paths including
-                their ancestors (``"Places"``, ``"Places|Europe"``, …), and each item
-                counts once per node. Spellings that differ only by case are merged
-                under the most frequent one.
-                Boolean counts (``hasAudio``) —
-                ``{{"type": "bool_counts", "true": N, "false": M}}``.
-                Each stat is present only when the matching set has values for it —
-                e.g. a photo-only result carries no ``videoCodec``/``durationSeconds``.
+                ``mediaCount``, per-field ranges (``min``/``max``), facets
+                (``mediaType``, ``videoCodec``, ``tags``) and boolean counts
+                (``hasAudio``), each present only when matching items have a value.
+                ``tags`` counts are per hierarchy node, ancestors included
+                (``"Places"``, ``"Places|Europe"``, …). Results reflect the index,
+                not the files on disk.
             """
         mcp.tool(name="get_summary")(_get_summary_tool)
 
@@ -338,29 +190,15 @@ class WallyAgent(AgentBase):
         # __doc__ immediately to build the tool description.
         _search_photos_tool.__doc__ = f"""Search photos matching structured predicates.
 
-            Executes a SQL query against the LanceDB columnar index.
-
-            Use ``get_summary`` to get an overview.
-
-            Use ``list_search_fields`` to discover all available fields and
-            their expected filter formats.
-
             Args:
-                {_FILTER_SYNTAX_DOC}
-                {_SORT_SYNTAX_DOC}
+                {FILTER_SYNTAX_DOC}
+                {SORT_SYNTAX_DOC}
                 page: 0-indexed page number (default 0).
 
             Returns:
-                ``matches`` — list of matching photo records.
-                ``totalCount`` — total matches across all pages.
-                ``page`` — 0-indexed page returned.
-                ``pageSize`` — number of records per page.
-                ``hasMore`` — True if further pages remain.
-                ``errors`` — count of read failures.
-                ``errorDetails`` — per-failure error messages.
-
-                Does not include a tag-facet breakdown — call ``get_summary``
-                with the same ``filters`` for aggregate stats including tags.
+                ``matches`` (photo records), ``totalCount``, ``page``, ``pageSize``,
+                ``hasMore``, ``errors`` and ``errorDetails`` (read failures). Call
+                ``get_summary`` with the same filters for tag facets and ranges.
             """
         mcp.tool(name="search_photos")(_search_photos_tool)
 
@@ -373,7 +211,7 @@ class WallyAgent(AgentBase):
 def _resolve_sort_column(name: str, field_config: list[FieldDef]) -> str:
     """Map a ``sort_by`` field name to its LanceDB column, validating it.
 
-    ``sort_by`` uses the same field names as ``list_search_fields`` / ``filters``.
+    ``sort_by`` uses the same field names as ``filters``.
     Unknown or non-sortable names raise ``ValueError`` rather than silently
     falling back to an arbitrary order.
     """
@@ -382,7 +220,7 @@ def _resolve_sort_column(name: str, field_config: list[FieldDef]) -> str:
             return fdef.entry_attr
     raise ValueError(
         f"Unknown or unsortable sort field: '{name}'. "
-        "Call list_search_fields to discover sortable fields (those with sortable=true)."
+        f"Sortable fields: {', '.join(sortable_field_names())}."
     )
 
 
@@ -427,7 +265,11 @@ def _parse_filter_node(
     if not isinstance(raw, dict):
         raise ValueError(f"filter must be a JSON object, got {type(raw).__name__}: {raw!r}.")
 
-    known = {fdef.name: fdef for fdef in field_config}
+    known = {
+        fdef.name: fdef
+        for fdef in field_config
+        if fdef.searchable and fdef.type is not FieldType.TEXT
+    }
 
     if "all" in raw or "any" in raw:
         logic = "AND" if "all" in raw else "OR"
@@ -455,7 +297,8 @@ def _parse_filter_node(
     key, value = next(iter(raw.items()))
     if key not in known:
         raise ValueError(
-            f"Unknown filter field: '{key}'. Call list_search_fields to discover available fields."
+            f"Unknown filter field: '{key}'. "
+            f"Valid fields: {', '.join(f.name for f in searchable_fields())}."
         )
     fdef = known[key]
     fv = _parse_filter_value(fdef, value)
@@ -488,13 +331,18 @@ def _parse_filter_value(fdef: FieldDef, raw: Any) -> FilterValue | None:
     if fdef.type in (FieldType.DATE_RANGE, FieldType.INT_RANGE, FieldType.FLOAT_RANGE):
         if not isinstance(raw, dict):
             raise ValueError(
-                f"Filter '{fdef.name}' expects an object with 'min' and/or 'max', "
+                f"Filter '{fdef.name}' expects an object: {FIELD_FORMAT[fdef.type]}, "
                 f"got {type(raw).__name__}: {raw!r}."
             )
         _reject_unknown_subkeys(fdef, raw, ("min", "max"))
         if fdef.type == FieldType.DATE_RANGE:
-            lo = _parse_date_min(raw.get("min"))
-            hi = _parse_date_max(raw.get("max"))
+            try:
+                lo = _parse_date_min(raw.get("min"))
+                hi = _parse_date_max(raw.get("max"))
+            except ValueError as exc:
+                raise ValueError(
+                    f"Filter '{fdef.name}': {exc}. Expected {FIELD_FORMAT[fdef.type]}."
+                ) from exc
         else:
             lo = raw.get("min")
             hi = raw.get("max")
@@ -553,8 +401,8 @@ def _parse_filter_value(fdef: FieldDef, raw: Any) -> FilterValue | None:
     if fdef.type == FieldType.GPS_BOX:
         if not isinstance(raw, dict):
             raise ValueError(
-                f"Filter '{fdef.name}' expects an object with "
-                f"{list(_GPS_BOX_KEYS)}, got {type(raw).__name__}: {raw!r}."
+                f"Filter '{fdef.name}' expects an object: {FIELD_FORMAT[fdef.type]}, "
+                f"got {type(raw).__name__}: {raw!r}."
             )
         _reject_unknown_subkeys(fdef, raw, _GPS_BOX_KEYS)
         if all(raw.get(k) is None for k in _GPS_BOX_KEYS):
@@ -585,12 +433,12 @@ def _build_fts_filter(full_text_filter: dict[str, Any] | None) -> FtsFilter | No
         raise ValueError("full_text_filter.query must be a non-empty string")
     if not isinstance(fts_columns, list) or not fts_columns:
         raise ValueError("full_text_filter.columns must be a non-empty list")
-    text_attrs = {fdef.entry_attr for fdef in PHOTO_FIELDS if fdef.type is FieldType.TEXT}
+    text_attrs = full_text_columns()
     bad = [c for c in fts_columns if c not in text_attrs]
     if bad:
         raise ValueError(
             f"full_text_filter.columns contains non-TEXT field(s): {bad}. "
-            "Use list_search_fields → full_text_search.fields for valid column names."
+            f"Full-text columns: {', '.join(text_attrs)}."
         )
     return FtsFilter(query=fts_query, columns=fts_columns)
 

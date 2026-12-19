@@ -48,7 +48,12 @@ class FieldDef:
         sidecar_attr:   Attribute name on XmpSidecar to read when building a PhotoEntry.
                         None means the field has no direct XmpSidecar source (e.g. it is
                         derived or supplied externally, like filename or content_hash).
-        label:          Human-readable label for UI / list_search_fields.
+        hint:           Short text shown after the field name in the search tool
+                        descriptions: allowed values (``"photo|video"``) or a unit
+                        (``"seconds"``, ``"mm"``). None when the name says enough.
+        searchable:     False for a field that is stored and indexed (and read back into
+                        ``PhotoEntry.searchable``) but is not a search or sort key and is
+                        left out of the tool descriptions.
     """
 
     name: str
@@ -57,7 +62,8 @@ class FieldDef:
     summary_range: bool = False
     summary_facet: bool = False
     sidecar_attr: str | None = None
-    label: str | None = None
+    hint: str | None = None
+    searchable: bool = True
 
 
 # Searchable field configuration for OuEstCharlie photos.
@@ -101,6 +107,17 @@ PHOTO_FIELDS: list[FieldDef] = [
         type=FieldType.INT_RANGE,
         entry_attr="orientation",
         sidecar_attr="orientation",
+        # Raw EXIF value: renditions need it to display upright, but it is not a
+        # useful search key — aspectRatio answers portrait/landscape questions.
+        searchable=False,
+    ),
+    # Displayed width ÷ height, derived from width/height/orientation when the entry
+    # is built (see displayed_aspect_ratio); not stored in the XMP sidecar.
+    FieldDef(
+        name="aspectRatio",
+        type=FieldType.FLOAT_RANGE,
+        entry_attr="aspect_ratio",
+        hint="displayed width ÷ height; <1 portrait, >1 landscape",
     ),
     # String collection — AND case-insensitive match on list elements
     FieldDef(
@@ -108,7 +125,6 @@ PHOTO_FIELDS: list[FieldDef] = [
         type=FieldType.STRING_COLLECTION,
         entry_attr="tags",
         sidecar_attr="tags",
-        label="Tags (hierarchical, '|'-separated, case-insensitive)",
     ),
     # String match — case-insensitive substring
     # Note: XmpSidecar uses camera_make/camera_model; PhotoEntry uses make/model
@@ -137,7 +153,6 @@ PHOTO_FIELDS: list[FieldDef] = [
         type=FieldType.TEXT,
         entry_attr="description",
         sidecar_attr="description",
-        label="Description",
     ),
     # Camera shoot settings — float/int range filters
     FieldDef(
@@ -145,49 +160,48 @@ PHOTO_FIELDS: list[FieldDef] = [
         type=FieldType.INT_RANGE,
         entry_attr="iso_speed",
         sidecar_attr="iso_speed",
-        label="ISO speed",
+        hint="ISO",
     ),
     FieldDef(
         name="aperture",
         type=FieldType.FLOAT_RANGE,
         entry_attr="aperture",
         sidecar_attr="aperture",
-        label="Aperture (f-number)",
+        hint="f-number",
     ),
     FieldDef(
         name="exposureTime",
         type=FieldType.FLOAT_RANGE,
         entry_attr="exposure_time",
         sidecar_attr="exposure_time",
-        label="Exposure time (s)",
+        hint="seconds",
     ),
     FieldDef(
         name="focalLength",
         type=FieldType.FLOAT_RANGE,
         entry_attr="focal_length",
         sidecar_attr="focal_length",
-        label="Focal length (mm)",
+        hint="mm",
     ),
     FieldDef(
         name="focalLength35mm",
         type=FieldType.INT_RANGE,
         entry_attr="focal_length_35mm",
         sidecar_attr="focal_length_35mm",
-        label="Focal length 35mm equiv.",
+        hint="mm, 35mm equivalent",
     ),
     FieldDef(
         name="lensModel",
         type=FieldType.STRING_MATCH,
         entry_attr="lens_model",
         sidecar_attr="lens_model",
-        label="Lens",
     ),
     # Directory / partition path — no sidecar_attr, assigned by the indexer
     FieldDef(
         name="directory",
         type=FieldType.STRING_MATCH,
         entry_attr="partition",
-        label="Directory",
+        hint="library-relative folder path",
     ),
     # Video fields. Present on every entry (media_type defaults to "photo"); the
     # video-only ones are null for photos and drive the gallery's media branching.
@@ -197,7 +211,7 @@ PHOTO_FIELDS: list[FieldDef] = [
         entry_attr="media_type",
         summary_facet=True,
         sidecar_attr="media_type",
-        label="Media type",
+        hint="photo|video",
     ),
     FieldDef(
         name="durationSeconds",
@@ -205,7 +219,7 @@ PHOTO_FIELDS: list[FieldDef] = [
         entry_attr="duration_seconds",
         summary_range=True,
         sidecar_attr="duration_seconds",
-        label="Duration (s)",
+        hint="seconds",
     ),
     FieldDef(
         name="videoCodec",
@@ -213,14 +227,12 @@ PHOTO_FIELDS: list[FieldDef] = [
         entry_attr="video_codec",
         summary_facet=True,
         sidecar_attr="video_codec",
-        label="Video codec",
     ),
     FieldDef(
         name="hasAudio",
         type=FieldType.BOOL,
         entry_attr="has_audio",
         sidecar_attr="has_audio",
-        label="Has audio",
     ),
 ]
 
@@ -241,4 +253,25 @@ SORTABLE_FIELD_TYPES: frozenset[FieldType] = frozenset(
 
 def is_sortable(fdef: FieldDef) -> bool:
     """Return True if a field can be used as a ``sort_by`` key."""
-    return fdef.type in SORTABLE_FIELD_TYPES
+    return fdef.searchable and fdef.type in SORTABLE_FIELD_TYPES
+
+
+# EXIF orientation values whose display rotates the image by 90° (5–8: transpose,
+# rotate 90° CW, transverse, rotate 270° CW), swapping displayed width and height.
+_ROTATED_ORIENTATIONS = frozenset({5, 6, 7, 8})
+
+
+def displayed_aspect_ratio(
+    width: int | None, height: int | None, orientation: int | None
+) -> float | None:
+    """Displayed width ÷ height, or None when a dimension is missing or zero.
+
+    ``width``/``height`` describe the buffer that ``orientation`` says how to display:
+    for orientation 5–8 the axes are swapped; null or any other value means the
+    stored dimensions already are the displayed ones.
+    """
+    if not width or not height:
+        return None
+    if orientation in _ROTATED_ORIENTATIONS:
+        return height / width
+    return width / height

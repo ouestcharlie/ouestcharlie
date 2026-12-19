@@ -4,7 +4,7 @@ from __future__ import annotations
 
 OUESTCHARLIE_NS = "http://ouestcharlie.app/ns/1.0/"
 # Current schema version this software writes.
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 # Oldest index schema version this software can still read and migrate in place
 # (additive-only changes, e.g. new nullable Lance columns). An index whose
 # version is within [LOWEST_SCHEMA_VERSION, SCHEMA_VERSION] is used as-is; older

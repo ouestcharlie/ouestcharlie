@@ -103,6 +103,16 @@ def test_from_sidecar_searchable_fields():
     assert entry.searchable["height"] == 4000
 
 
+def test_from_sidecar_derives_displayed_aspect_ratio():
+    """aspect_ratio has no sidecar source: it is derived from width/height/orientation."""
+    sidecar = XmpSidecar(
+        content_hash="KfXZzA2nBcR8xYvLm1P9wx", width=4000, height=3000, orientation=6
+    )
+    entry = PhotoEntry.from_sidecar("img.jpg", sidecar, "KfXZzA2nBcR8xYvLm1P9wx", "v1")
+    assert entry.searchable["orientation"] == 6
+    assert entry.searchable["aspect_ratio"] == 3000 / 4000
+
+
 def test_from_sidecar_date_taken():
     """date_taken is placed in searchable under the correct key."""
     dt = datetime(2024, 7, 15, 10, 30)

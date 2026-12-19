@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from ouestcharlie_toolkit.model import PHOTO_FIELDS, FieldType
+from ouestcharlie_toolkit.model import PHOTO_FIELDS
 
 from wally.agent import (
-    _FIELD_FORMAT,
     _parse_filter_node,
     _resolve_sort_column,
     _validate_sort_order,
@@ -45,9 +44,37 @@ def test_multi_key_flat_dict_error_mentions_all() -> None:
         _parse({"dateTaken": {"min": "2024"}, "rating": {"min": 4}})
 
 
-def test_error_message_mentions_list_tool() -> None:
-    with pytest.raises(ValueError, match="list_search_fields"):
+def test_unknown_field_error_lists_valid_fields() -> None:
+    with pytest.raises(ValueError, match=r"Valid fields: dateTaken, .*aspectRatio") as exc:
         _parse({"nonexistent": "value"})
+    assert "orientation" not in str(exc.value)
+
+
+def test_non_searchable_field_rejected() -> None:
+    """orientation is stored for renditions but is not a filter key."""
+    with pytest.raises(ValueError, match="Unknown filter field: 'orientation'"):
+        _parse({"orientation": {"min": 6}})
+
+
+def test_full_text_field_rejected_as_filter_key() -> None:
+    with pytest.raises(ValueError, match="Unknown filter field: 'description'"):
+        _parse({"description": "canyon"})
+
+
+def test_aspect_ratio_filter_accepted() -> None:
+    leaf = _parse({"aspectRatio": {"max": 0.95}})
+    assert isinstance(leaf, FilterLeaf)
+    assert leaf.field == "aspectRatio"
+
+
+def test_bad_date_error_repeats_expected_format() -> None:
+    with pytest.raises(ValueError, match="partial ok"):
+        _parse({"dateTaken": {"min": "last summer"}})
+
+
+def test_range_type_error_repeats_expected_format() -> None:
+    with pytest.raises(ValueError, match=r'\{"min", "max"\}'):
+        _parse({"rating": 4})
 
 
 def test_all_key_produces_and_group() -> None:
@@ -136,7 +163,7 @@ def test_string_match_given_non_string_value_raises() -> None:
 
 
 # ---------------------------------------------------------------------------
-# sort_by validation — accepts list_search_fields names, rejects the rest
+# sort_by validation — accepts sortable field names, rejects the rest
 # ---------------------------------------------------------------------------
 
 
@@ -171,9 +198,18 @@ def test_sort_by_non_sortable_field_raises(name: str) -> None:
         _resolve(name)
 
 
-def test_sort_error_message_mentions_list_tool() -> None:
-    with pytest.raises(ValueError, match="list_search_fields"):
+def test_sort_error_lists_sortable_fields() -> None:
+    with pytest.raises(ValueError, match=r"Sortable fields: dateTaken, rating"):
         _resolve("mood")
+
+
+def test_sort_by_non_searchable_field_rejected() -> None:
+    with pytest.raises(ValueError, match="Unknown or unsortable sort field"):
+        _resolve("orientation")
+
+
+def test_sort_by_aspect_ratio() -> None:
+    assert _resolve("aspectRatio") == "aspect_ratio"
 
 
 # ---------------------------------------------------------------------------
@@ -252,13 +288,3 @@ def test_string_match_invalid_mode_rejected() -> None:
 def test_string_match_missing_value_rejected() -> None:
     with pytest.raises(ValueError, match="'value' key"):
         _parse({"make": {"mode": "exact"}})
-
-
-def test_field_format_covers_every_field_type() -> None:
-    """Every FieldType must have a filter-format description.
-
-    list_search_fields looks up _FIELD_FORMAT[fdef.type] for each field, so a
-    new FieldType member without an entry makes the tool raise KeyError for the
-    entire call. This fails loudly here instead.
-    """
-    assert set(_FIELD_FORMAT) == set(FieldType)

@@ -16,7 +16,9 @@ from ouestcharlie_toolkit.index import (
     FtsFilter,
     LanceIndex,
 )
+from ouestcharlie_toolkit.index.schema import photo_entry_to_row
 from ouestcharlie_toolkit.model.entries import PhotoEntry
+from ouestcharlie_toolkit.model.fields import displayed_aspect_ratio
 from ouestcharlie_toolkit.storage.local import LocalBackend
 
 # ---------------------------------------------------------------------------
@@ -135,6 +137,42 @@ async def test_open_or_create_migrates_missing_columns(tmp_path: Path):
     }
     missing = new_cols - existing_cols
     assert not missing, f"Migration did not add columns: {missing}"
+
+
+@pytest.mark.asyncio
+async def test_migration_fills_aspect_ratio_from_existing_rows(tmp_path: Path):
+    """A table written before aspect_ratio existed gets the column computed from its rows,
+    with the same values as displayed_aspect_ratio, so no reindex is needed."""
+    old_schema = pa.schema([f for f in PHOTO_SCHEMA if f.name != "aspect_ratio"])
+    dims = [
+        (4000, 3000, 1),
+        (4000, 3000, 6),  # phone portrait stored landscape
+        (3000, 4000, 1),  # decoded upright
+        (1920, 1080, None),  # video
+        (None, 3000, 1),
+        (0, 3000, 1),
+        (4000, 0, 8),
+    ]
+    rows = []
+    for i, (w, h, o) in enumerate(dims):
+        row = photo_entry_to_row(
+            _entry(f"p{i}.jpg", f"h{i}", {"width": w, "height": h, "orientation": o}),
+            "2024",
+            None,
+        )
+        del row["aspect_ratio"]
+        rows.append(row)
+    uri = str(tmp_path / ".ouestcharlie" / "index.lance")
+    db = await lancedb.connect_async(uri)
+    await db.create_table(PHOTO_TABLE_NAME, pa.Table.from_pylist(rows, schema=old_schema))
+
+    idx = await LanceIndex.open(LocalBackend(root=tmp_path), PHOTO_TABLE_NAME)
+    got = {
+        r["content_hash"]: r["aspect_ratio"]
+        for r in (await idx._table.query().to_arrow()).to_pylist()
+    }
+    for i, (w, h, o) in enumerate(dims):
+        assert got[f"h{i}"] == displayed_aspect_ratio(w, h, o), (w, h, o)
 
 
 @pytest.mark.asyncio

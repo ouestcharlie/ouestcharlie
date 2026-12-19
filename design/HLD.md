@@ -122,6 +122,8 @@ A capture's file can store its pixels rotated away from how they display: a phon
 
 The consequence for consumers: **derive display dimensions from `width`/`height` together with `orientation`, never from `width`/`height` alone.** When `orientation` is null or `1`, the stored dimensions already are the display dimensions; when it is 5–8, swap the axes. Both conventions converge on this single rule, so a consumer that follows it stays correct for every media type without branching on the extraction path.
 
+**Search uses the derived `aspectRatio`, not `orientation`.** The index stores `aspect_ratio`, the displayed width ÷ height, computed once when the entry is built with the rule above (`model.fields.displayed_aspect_ratio`); it is not written to the XMP sidecar. It answers "portrait" (`< 1`), "landscape" (`> 1`) and "panorama" (e.g. `≥ 2`) with a single range, which no filter on `width`/`height`/`orientation` can express (filters cannot compare two fields). `orientation` stays in the index for the renditions but is marked `searchable=False`: not a filter or sort key, and left out of the tool descriptions.
+
 When EXIF carries no dimension tags at all (common for scans, PNG/WebP, and re-encoded JPEGs), dimensions are recovered by decoding the image header rather than left null — the fallback follows the same convention as the path that produced it.
 
 ## Folder Structure and Partitioning
@@ -244,11 +246,11 @@ The backend metadata directory (`.ouestcharlie/`) at the backend root holds:
 
 ### Schema evolution
 
-`summary.json` carries a `schemaVersion` field that agents check before opening the index. Current version: **4** (LanceDB columnar index with media-type/video columns). Schema evolution rules:
+`summary.json` carries a `schemaVersion` field that agents check before opening the index. Current version: **7** (LanceDB columnar index with the derived `aspect_ratio` column). Schema evolution rules:
 
 - **Unknown fields are ignored and preserved**: an agent encountering an unrecognized field in `summary.json` or XMP sidecars passes it through unchanged.
 - **`schemaVersion` governs the index format**: version 4 means the primary media store is the LanceDB table at `.ouestcharlie/index.lance/`. A future version may change the table schema or storage format.
-- **Compatibility window `[LOWEST_SCHEMA_VERSION, SCHEMA_VERSION]`**: the software also declares the oldest schema version it can still read *in place*. An index whose version falls in this window is used as-is: additive-only changes (e.g. new nullable LanceDB columns) are applied by an in-place column migration on open, with no full rebuild. Newly introduced columns read as null on rows written by the older version, and the writer's defaults apply going forward. As of version 4 the window is **[3, 4]** — a version-3 (photo-only) index is read directly and upgraded to version 4 additively.
+- **Compatibility window `[LOWEST_SCHEMA_VERSION, SCHEMA_VERSION]`**: the software also declares the oldest schema version it can still read *in place*. An index whose version falls in this window is used as-is: additive-only changes (e.g. new nullable LanceDB columns) are applied by an in-place column migration on open, with no full rebuild. Newly introduced columns read as null on rows written by the older version, and the writer's defaults apply going forward — except **derived columns**, which the migration computes from the existing columns of each row (`_DERIVED_COLUMNS` in `index/migrations.py`), so filters on them match rows indexed before the upgrade. As of version 7 the window is **[6, 7]**: a version-6 index gets `aspect_ratio` filled in place. Lance's `add_columns` accepts SQL expressions but not `CASE`, so the value is added as `width / height` and then updated to `height / width` for rows with orientation 5–8, with `NULLIF` turning a zero dimension into null.
 - **Migration outside the window**:
   - *Newer than supported* (`> SCHEMA_VERSION`): agents refuse to open the index and prompt a software upgrade.
   - *Older than the window* (`< LOWEST_SCHEMA_VERSION`): the change is not additive-safe, so a full re-index (Whitebeard) rebuilds the LanceDB table in the new format. No separate migration tooling — this is already a supported operation. A scoped (partition-subset) index, which cannot rebuild the whole library, refuses instead and asks for a full re-index.

@@ -191,3 +191,32 @@ def test_round_trip_tags_always_a_list():
     entry = _entry()
     restored = row_to_photo_entry(photo_entry_to_row(entry, "p", None))
     assert isinstance(restored.searchable["tags"], list)
+
+
+# ---------------------------------------------------------------------------
+# aspect_ratio — derived from width/height/orientation
+# ---------------------------------------------------------------------------
+
+
+def test_row_aspect_ratio_swaps_for_rotated_orientation():
+    upright = photo_entry_to_row(
+        _entry(searchable={"width": 4000, "height": 3000, "orientation": 1}), "p", None
+    )
+    rotated = photo_entry_to_row(
+        _entry(searchable={"width": 4000, "height": 3000, "orientation": 6}), "p", None
+    )
+    assert upright["aspect_ratio"] == 4000 / 3000
+    assert rotated["aspect_ratio"] == 3000 / 4000
+
+
+def test_row_aspect_ratio_null_without_dimensions():
+    assert photo_entry_to_row(_entry(), "p", None)["aspect_ratio"] is None
+
+
+def test_row_round_trip_keeps_orientation_and_aspect_ratio():
+    row = photo_entry_to_row(
+        _entry(searchable={"width": 4000, "height": 3000, "orientation": 6}), "p", None
+    )
+    entry = row_to_photo_entry(row)
+    assert entry.searchable["orientation"] == 6  # renditions still need it
+    assert entry.searchable["aspect_ratio"] == 3000 / 4000

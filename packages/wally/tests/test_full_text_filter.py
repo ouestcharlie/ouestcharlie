@@ -76,8 +76,8 @@ def test_unknown_column_raises():
         _build_fts_filter({"query": "Canyon", "columns": ["nonexistent"]})
 
 
-def test_error_mentions_list_search_fields():
-    with pytest.raises(ValueError, match="list_search_fields"):
+def test_error_lists_full_text_columns():
+    with pytest.raises(ValueError, match="Full-text columns: description"):
         _build_fts_filter({"query": "Canyon", "columns": ["rating"]})
 
 

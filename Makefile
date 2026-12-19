@@ -42,7 +42,31 @@ IS_WORKSPACE := [ -d packages ]
 DEFAULT_BRANCH := b=$$(git symbolic-ref --short -q refs/remotes/origin/HEAD); b=$${b\#origin/}; \
 	if [ -z "$$b" ]; then git rev-parse -q --verify origin/main >/dev/null && b=main || b=master; fi
 
-.PHONY: branch checkout co-master pull commit push tag sync sync-upgrade test pr bump
+# Release tags (vX.Y.Z) only from master or main, at a commit on origin's copy of that branch.
+RELEASE_TAG_CHECK := case "$(NAME)" in v[0-9]*.[0-9]*.[0-9]*) \
+	br=$$(git branch --show-current); \
+	if [ "$$br" != master ] && [ "$$br" != main ]; then \
+		echo "Release tag $(NAME) must be made on master or main (current branch: $${br:-detached HEAD})"; exit 1; fi; \
+	git fetch -q origin "$$br" || exit 1; \
+	git merge-base --is-ancestor HEAD "origin/$$br" || { \
+		echo "Release tag $(NAME): HEAD is not on origin/$$br (push or pull first)"; exit 1; };; \
+	esac
+
+# MCP Inspector, pinned (npx downloads it on first use). Override: make inspect-wally INSPECTOR="npx -y @modelcontextprotocol/inspector@latest"
+INSPECTOR ?= npx -y @modelcontextprotocol/inspector@2.13.0
+
+# Backend config for the inspect targets: a filesystem library rooted at PHOTOS, named after
+# its folder. Override the whole JSON with BACKEND_CONFIG='{...}'.
+# BACKEND_CONFIG is read from the environment, not pasted into the recipe, so any quote in
+# the JSON survives.
+export BACKEND_CONFIG
+INSPECT_CONFIG = if [ -n "$$BACKEND_CONFIG" ]; then cfg=$$BACKEND_CONFIG; \
+	elif [ -n "$(PHOTOS)" ]; then \
+		root=$$(cd "$(PHOTOS)" && pwd) || exit 1; \
+		cfg=$$(printf '{"type":"filesystem","path":"%s","name":"%s"}' "$$root" "$$(basename "$$root")"); \
+	else echo "Usage: make $@ PHOTOS=<photo-folder> (or BACKEND_CONFIG='<json>')"; exit 1; fi
+
+.PHONY: branch checkout co-master pull commit push tag sync sync-upgrade test pr bump inspect-whitebeard inspect-wally
 
 ## Create a new branch: make branch REPOS=110 NAME=<branch-name>
 branch:
@@ -74,7 +98,12 @@ pr:
 
 ## Create and push a tag: make tag REPOS=110 NAME=<tag-name>
 ## In this repo a vX.Y.Z tag publishes the three packages to PyPI.
+## A release tag (vX.Y.Z, same pattern as the publish workflows) must be made on master or
+## main, at a commit already pushed to that branch. Every selected repo is checked before
+## any of them is tagged.
 tag:
+	@[ -n "$(NAME)" ] || { echo "Usage: make tag REPOS=<selector> NAME=<tag-name>"; exit 1; }
+	$(call each_repo,$(RELEASE_TAG_CHECK))
 	$(call each_repo,git tag $(NAME) && git push origin $(NAME))
 
 ## Sync dependencies: make sync REPOS=110
@@ -160,3 +189,26 @@ bump:
 		else echo "cargo not found: run 'cargo update --workspace' in image-proc to refresh Cargo.lock"; fi; \
 		(cd $(IMAGEPROC) && uv lock) || exit 1; \
 	fi
+
+## Open the MCP Inspector on Whitebeard (stdio): make inspect-whitebeard PHOTOS=<photo-folder>
+## Raise the Inspector's request timeout before a full-library index_library run.
+inspect-whitebeard:
+	@$(INSPECT_CONFIG); \
+	$(INSPECTOR) --web -e "WOOF_BACKEND_CONFIG=$$cfg" --transport stdio -- $(CURDIR)/.venv/bin/whitebeard
+
+## Open the MCP Inspector on Wally (streamable HTTP): make inspect-wally PHOTOS=<photo-folder>
+## Starts Wally, waits for WALLY_READY, then connects the Inspector to http://127.0.0.1:<port>/mcp.
+## Wally is stopped when the Inspector exits (Ctrl-C). Search needs an indexed library (Whitebeard).
+inspect-wally:
+	@$(INSPECT_CONFIG); \
+	out=$$(mktemp); \
+	WOOF_BACKEND_CONFIG="$$cfg" WOOF_AGENT_TOKEN='' $(CURDIR)/.venv/bin/wally > "$$out" & pid=$$!; \
+	trap 'kill $$pid 2>/dev/null; rm -f "$$out"' EXIT INT TERM; \
+	port=; for _ in $$(seq 600); do \
+		port=$$(sed -n 's/^WALLY_READY port=//p' "$$out"); [ -n "$$port" ] && break; \
+		kill -0 $$pid 2>/dev/null || { echo "Wally exited before it was ready (see its log)"; exit 1; }; \
+		sleep 0.1; \
+	done; \
+	[ -n "$$port" ] || { echo "Wally not ready after 60 s"; exit 1; }; \
+	echo "Wally: http://127.0.0.1:$$port/mcp"; \
+	$(INSPECTOR) --web --transport http --server-url "http://127.0.0.1:$$port/mcp"

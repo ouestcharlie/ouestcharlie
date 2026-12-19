@@ -69,7 +69,7 @@ def test_date_timezone_stripped_before_format():
 
 
 # ---------------------------------------------------------------------------
-# INT_RANGE — rating / width / height / orientation
+# INT_RANGE — rating / width / height; FLOAT_RANGE — aspectRatio
 # ---------------------------------------------------------------------------
 
 
@@ -99,9 +99,9 @@ def test_height_hi():
     assert "height <= 1080" in result
 
 
-def test_orientation_lo():
-    result = _clause({"orientation": RangeFilter(lo=1)})
-    assert "orientation >= 1" in result
+def test_aspect_ratio_hi():
+    result = _clause({"aspectRatio": RangeFilter(hi=0.95)})
+    assert "aspect_ratio <= 0.95" in result
 
 
 # ---------------------------------------------------------------------------

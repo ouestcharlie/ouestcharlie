@@ -47,10 +47,12 @@ From this package folder (`packages/wally`), with the workspace venv. Not from t
 
 ## MCP Inspector
 
-Wally runs as a standalone HTTP server (streamable HTTP transport), so it cannot use `mcp dev`. Start it manually and connect the Inspector to the printed port:
+From the repo root, `make inspect-wally PHOTOS=/path/to/photos` does it in one step: it starts Wally, waits for its port, opens the Inspector connected to it, and stops Wally when the Inspector exits.
+
+By hand: Wally runs as a standalone HTTP server (streamable HTTP transport), so it cannot use `mcp dev`. Start it and connect the Inspector to the printed port:
 
 ```bash
-WOOF_BACKEND_CONFIG='{"type":"filesystem","root":"/path/to/photos","name":"my-backend"}' \
+WOOF_BACKEND_CONFIG='{"type":"filesystem","path":"/path/to/photos","name":"my-backend"}' \
     ../../.venv/bin/python -m wally   # from packages/wally
 # stdout: WALLY_READY port=<port>
 ```
