@@ -31,11 +31,17 @@ ouestcharlie-woof). Differences from the spec below, found while implementing:
   (+0.44 s, +84 MB in the daemon). The top-level shortcuts are now resolved on first
   access (PEP 562), so importing `ouestcharlie_toolkit.model` costs 3 ms and no extra
   memory. A toolkit architecture test guards it.
+- **`get_summary` always returns a list** of `{"name", "summary"}`, one entry per library:
+  with `library_name`, a list of one (it used to return the bare summary). The MCP
+  Inspector flagged the former `list[Any] | dict` return type: `list[Any]` produced an
+  empty `"items": {}` schema, which some clients refuse. Entries are typed
+  (`LibrarySummary`), and a Woof test rejects any empty subschema in tool input or output
+  schemas. Wally's own `get_summary` (one library, called by Woof) is unchanged.
 - **Release:** Woof now imports `wally.tool_docs`, which doesn't exist in released Wally
   0.18.x. Release Wally and the toolkit with this change before Woof, and raise Woof's
   `ouestcharlie-wally` floor to that version.
-- **Website posts** (§9): edited in the `ouestcharlie.github.io` working copy on
-  `master` (that repository has no OEC-80 branch). "*list search fields*" became
+- **Website posts** (§9): edited in `ouestcharlie.github.io` on its ongoing
+  `feature/OEC-74_plugin` branch (no separate OEC-80 branch). "*list search fields*" became
   "*get summary*". The screenshot `012.png` doesn't show the removed tool.
 
 ## Context

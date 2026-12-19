@@ -60,10 +60,12 @@ Photos deleted from disk are automatically removed from the index on the next ru
 
 ## MCP Inspector
 
-Use `mcp dev` from this package folder (`packages/whitebeard`) with a backend config pointing at a local photo folder:
+From the repo root, `make inspect-whitebeard PHOTOS=/path/to/photos` does it in one step, with the MCP Inspector started directly.
+
+By hand, use `mcp dev` from this package folder (`packages/whitebeard`) with a backend config pointing at a local photo folder:
 
 ```bash
-WOOF_BACKEND_CONFIG='{"type":"filesystem","root":"/path/to/photos"}' \
+WOOF_BACKEND_CONFIG='{"type":"filesystem","path":"/path/to/photos"}' \
     ../../.venv/bin/mcp dev src/whitebeard/__main__.py
 ```
 
