@@ -13,8 +13,36 @@ from ouestcharlie_toolkit.index.schema import PHOTO_SCHEMA
 _log = logging.getLogger(__name__)
 
 
+# Columns derived from other columns of the same row: a migration fills them from the
+# existing rows instead of adding them as all-null, so filters on them match rows
+# indexed before the column existed, without a reindex. Each entry is a list of
+# (sql_expression, where) steps: the first adds the column, the next ones update the
+# rows matching ``where``. Lance's add_columns rejects CASE, hence the separate steps.
+_DERIVED_COLUMNS: dict[str, list[tuple[str, str | None]]] = {
+    # Mirrors model.fields.displayed_aspect_ratio: axes swapped for EXIF orientation 5–8;
+    # NULLIF turns a zero dimension into NULL like a missing one.
+    "aspect_ratio": [
+        ("CAST(NULLIF(width, 0) AS DOUBLE) / NULLIF(height, 0)", None),
+        ("CAST(NULLIF(height, 0) AS DOUBLE) / NULLIF(width, 0)", "orientation IN (5, 6, 7, 8)"),
+    ],
+}
+
+
+async def _add_derived_column(
+    table: lancedb.table.AsyncTable, name: str, steps: list[tuple[str, str | None]]
+) -> None:
+    (first_expr, _), *updates = steps
+    await table.add_columns({name: first_expr})
+    for expr, where in updates:
+        await table.update(where=where, updates_sql={name: expr})
+
+
 async def migrate_table(table: lancedb.table.AsyncTable) -> None:
-    """Add any columns present in PHOTO_SCHEMA that are missing from the on-disk table."""
+    """Add any columns present in PHOTO_SCHEMA that are missing from the on-disk table.
+
+    Derived columns (``_DERIVED_COLUMNS``) are computed from the existing rows; the
+    others are added as all-null.
+    """
     try:
         disk_schema = await table.schema()
         existing = set(disk_schema.names)
@@ -24,7 +52,10 @@ async def migrate_table(table: lancedb.table.AsyncTable) -> None:
     for field in PHOTO_SCHEMA:
         if field.name not in existing:
             try:
-                await table.add_columns(pa.schema([field]))
+                if field.name in _DERIVED_COLUMNS:
+                    await _add_derived_column(table, field.name, _DERIVED_COLUMNS[field.name])
+                else:
+                    await table.add_columns(pa.schema([field]))
                 _log.info("Lance migration: added column %r", field.name)
             except Exception as exc:
                 _log.warning("Lance migration: could not add column %r: %s", field.name, exc)

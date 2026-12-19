@@ -6,7 +6,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from ouestcharlie_toolkit.model.fields import PHOTO_FIELDS, FieldDef, FieldType
+from ouestcharlie_toolkit.model.fields import (
+    PHOTO_FIELDS,
+    FieldDef,
+    FieldType,
+    displayed_aspect_ratio,
+)
 from ouestcharlie_toolkit.model.version import SCHEMA_VERSION
 
 
@@ -45,6 +50,10 @@ class PhotoEntry:
                 if fdef.type is FieldType.STRING_COLLECTION and val is not None:
                     val = list(val)  # defensive copy
                 searchable[fdef.entry_attr] = val
+        if any(fdef.entry_attr == "aspect_ratio" for fdef in field_config):
+            searchable["aspect_ratio"] = displayed_aspect_ratio(
+                sidecar.width, sidecar.height, sidecar.orientation
+            )
         return cls(
             filename=filename,
             content_hash=content_hash,

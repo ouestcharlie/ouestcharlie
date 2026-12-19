@@ -63,3 +63,17 @@ def test_index_and_xmp_do_not_load_imageproc() -> None:
         "sys.exit('ouestcharlie_imageproc' in sys.modules)\n"
     )
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+
+
+def test_model_does_not_load_the_index_stack() -> None:
+    """Light importers (e.g. code embedding the search tool descriptions) can import the
+    field model without loading LanceDB, PyArrow or the MCP server through the package
+    root's shortcuts."""
+    code = (
+        "import sys\n"
+        "import ouestcharlie_toolkit.model.fields\n"
+        "heavy = {'lancedb', 'pyarrow', 'ouestcharlie_toolkit.agent',\n"
+        "         'ouestcharlie_toolkit.index'}\n"
+        "sys.exit(sorted(heavy & set(sys.modules)) or 0)\n"
+    )
+    assert subprocess.run([sys.executable, "-c", code]).returncode == 0

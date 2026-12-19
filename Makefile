@@ -42,6 +42,16 @@ IS_WORKSPACE := [ -d packages ]
 DEFAULT_BRANCH := b=$$(git symbolic-ref --short -q refs/remotes/origin/HEAD); b=$${b\#origin/}; \
 	if [ -z "$$b" ]; then git rev-parse -q --verify origin/main >/dev/null && b=main || b=master; fi
 
+# Release tags (vX.Y.Z) only from master or main, at a commit on origin's copy of that branch.
+RELEASE_TAG_CHECK := case "$(NAME)" in v[0-9]*.[0-9]*.[0-9]*) \
+	br=$$(git branch --show-current); \
+	if [ "$$br" != master ] && [ "$$br" != main ]; then \
+		echo "Release tag $(NAME) must be made on master or main (current branch: $${br:-detached HEAD})"; exit 1; fi; \
+	git fetch -q origin "$$br" || exit 1; \
+	git merge-base --is-ancestor HEAD "origin/$$br" || { \
+		echo "Release tag $(NAME): HEAD is not on origin/$$br (push or pull first)"; exit 1; };; \
+	esac
+
 .PHONY: branch checkout co-master pull commit push tag sync sync-upgrade test pr bump
 
 ## Create a new branch: make branch REPOS=110 NAME=<branch-name>
@@ -74,7 +84,12 @@ pr:
 
 ## Create and push a tag: make tag REPOS=110 NAME=<tag-name>
 ## In this repo a vX.Y.Z tag publishes the three packages to PyPI.
+## A release tag (vX.Y.Z, same pattern as the publish workflows) must be made on master or
+## main, at a commit already pushed to that branch. Every selected repo is checked before
+## any of them is tagged.
 tag:
+	@[ -n "$(NAME)" ] || { echo "Usage: make tag REPOS=<selector> NAME=<tag-name>"; exit 1; }
+	$(call each_repo,$(RELEASE_TAG_CHECK))
 	$(call each_repo,git tag $(NAME) && git push origin $(NAME))
 
 ## Sync dependencies: make sync REPOS=110

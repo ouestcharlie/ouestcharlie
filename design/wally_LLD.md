@@ -39,10 +39,10 @@ tests/
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `filters` | `object` | — | Dict mapping field names to filter values. Use `list_search_fields` to discover available fields and their formats. Supported filter types: date range, int/float range, string collection (AND), string substring, GPS bounding box. |
-| `full_text_filter` | `object` | — | Full-text search over one or more `TEXT`-typed fields. Shape: `{"query": "Canyon", "columns": ["description"]}`. `query` is a single string applied across all listed columns; `columns` must be `entry_attr` names of `FieldType.TEXT` fields (see `list_search_fields → full_text_search.fields`). Results are relevance-ranked and each match includes `score`. Compatible with `filters`. |
+| `filters` | `object` | — | Dict mapping field names to filter values. The tool description lists every searchable field with its value format and hint (generated from `PHOTO_FIELDS`, see [Tool descriptions](#tool-descriptions)). Supported filter types: date range, int/float range, string collection (AND), string substring, boolean, GPS bounding box. A field with `searchable=False` (`orientation`) is rejected. |
+| `full_text_filter` | `object` | — | Full-text search over one or more `TEXT`-typed fields. Shape: `{"query": "Canyon", "columns": ["description"]}`. `query` is a single string applied across all listed columns; `columns` must be `entry_attr` names of `FieldType.TEXT` fields (listed in the tool description). Results are relevance-ranked and each match includes `score`. Compatible with `filters`. |
 | `partitions` | `string[]` | — | Explicit partition paths to search. When non-empty, an unfiltered scan of those partitions is allowed. |
-| `sort_by` | `string` | `"dateTaken"` | `list_search_fields` name (marked `sortable`) to sort by; validated and mapped to its LanceDB column. Unknown or non-sortable names are rejected. Ignored when `full_text_filter` is set — results are relevance-ranked. |
+| `sort_by` | `string` | `"dateTaken"` | A sortable field name (listed in the tool description) to sort by; validated and mapped to its LanceDB column. Unknown or non-sortable names are rejected. Ignored when `full_text_filter` is set — results are relevance-ranked. |
 | `sort_order` | `string` | `"desc"` | `"asc"` or `"desc"`. Validated — any other value is rejected rather than silently defaulting to ascending (the searcher maps anything ≠ `"desc"` to ascending). |
 | `page` | `int` | `0` | 0-indexed page number; passed directly to `LanceIndex.search_where`. |
 
@@ -215,8 +215,13 @@ Results are paginated at 500 photos per page (`PAGE_SIZE`). `search_where` retur
 |---|---|
 | `search_photos` | Search photos by structured predicates; returns matches with tile index and thumbnail grid metadata |
 | `get_summary` | Aggregate stats (count, date/rating/width/height/GPS ranges, tag facets) for photos matching the same filter syntax as `search_photos`, computed on demand from the LanceDB index — no precomputed data. Empty `filters` summarizes the whole library. The only tool that returns a tag-facet breakdown. See [Runtime Summaries](HLD.md#runtime-summaries) in the HLD for the rationale (replaces the old precomputed root `summary.json` partition list). |
-| `list_search_fields` | Return all queryable fields with types and filter formats |
 | `get_http_port_tool` | Return the port Wally's HTTP preview server is listening on (diagnostic) |
+
+### Tool descriptions
+
+`wally/tool_docs.py` is the single source of the search tool texts shared with Woof, which imports them rather than keeping a copy: `FILTERS_DOC`, `FULL_TEXT_FILTER_DOC`, `SORT_BY_DOC`, `SORT_ORDER_DOC` (one per parameter, so each layer places them in its own `Args:` section), and `FILTER_SYNTAX_DOC` / `SORT_SYNTAX_DOC` (the complete `Args:` entries Wally embeds). The field list (`FIELDS_DOC`) is generated from `PHOTO_FIELDS`: searchable fields grouped by type with `FIELD_FORMAT[type]`, each followed by its `FieldDef.hint` (allowed values or unit), then the sortable fields and the full-text columns. There is no field-discovery tool: the descriptions carry everything a query needs, and validation errors list the valid names (fields, sortable fields, full-text columns) and repeat the expected value format, so a wrong query can be corrected without another call.
+
+`tool_docs.py` imports only `ouestcharlie_toolkit.model.fields`, so embedding the texts does not load LanceDB or the MCP server stack (the toolkit's top-level shortcuts are resolved lazily).
 
 ### `get_summary` implementation
 

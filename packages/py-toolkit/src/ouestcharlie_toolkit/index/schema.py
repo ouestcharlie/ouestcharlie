@@ -8,7 +8,7 @@ from typing import Any
 import pyarrow as pa
 
 from ouestcharlie_toolkit.model.entries import PhotoEntry
-from ouestcharlie_toolkit.model.fields import PHOTO_FIELDS, FieldType
+from ouestcharlie_toolkit.model.fields import PHOTO_FIELDS, FieldType, displayed_aspect_ratio
 from ouestcharlie_toolkit.model.tags import tag_terms
 
 PHOTO_SCHEMA = pa.schema(
@@ -25,6 +25,8 @@ PHOTO_SCHEMA = pa.schema(
         pa.field("width", pa.int32(), nullable=True),
         pa.field("height", pa.int32(), nullable=True),
         pa.field("orientation", pa.int32(), nullable=True),
+        # Displayed width ÷ height, derived from width/height/orientation.
+        pa.field("aspect_ratio", pa.float64(), nullable=True),
         pa.field("make", pa.string(), nullable=True),
         pa.field("model", pa.string(), nullable=True),
         # Leaf tag paths ("Places|Europe|France"), as read from the sidecar.
@@ -92,6 +94,9 @@ def photo_entry_to_row(
         "width": s.get("width"),
         "height": s.get("height"),
         "orientation": s.get("orientation"),
+        "aspect_ratio": displayed_aspect_ratio(
+            s.get("width"), s.get("height"), s.get("orientation")
+        ),
         "make": s.get("make"),
         "model": s.get("model"),
         "tags": list(s.get("tags") or []),
@@ -127,6 +132,7 @@ PHOTO_ENTRY_COLUMNS: list[str] = [
     "width",
     "height",
     "orientation",
+    "aspect_ratio",
     "make",
     "model",
     "tags",
