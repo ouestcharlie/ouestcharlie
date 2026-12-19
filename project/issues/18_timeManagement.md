@@ -1,6 +1,6 @@
 # OEC#18 — Time management in the Lance index
 
-#status:ongoing
+#status:done
 
 ## Context
 

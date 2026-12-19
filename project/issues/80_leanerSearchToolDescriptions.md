@@ -1,6 +1,6 @@
 # OEC-80: Leaner, self-contained search tool descriptions, shared by Woof and Wally; aspectRatio search field
 
-#status:ongoing
+#status:done
 
 Status flow: draft (write spec) -> open (review spec) -> todo (spec validated) -> ongoing (implementation started) -> done (merged)
 

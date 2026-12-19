@@ -382,24 +382,25 @@ Left:
 
 ## Verification
 
-- Cowork (Claude Desktop): Plugins › Add › Add marketplace, install the plugin, Woof tools work
+- (FAIL) Cowork (Claude Desktop): Plugins › Add › Add marketplace, install the plugin, Woof tools work
   in a Cowork task. Note where the server appears (Plugins page, Local MCP servers).
+  Open issue: https://github.com/ouestcharlie/ouestcharlie-woof/issues/97
 - Claude Desktop Chat tab: confirm the plugin's server is not available; the `.mcpb` works.
-- VS Code: with `chat.plugins.enabled` and the marketplace in `chat.plugins.marketplaces`, the
+- (DONE) VS Code: with `chat.plugins.enabled` and the marketplace in `chat.plugins.marketplaces`, the
   plugin installs, the server starts and the skills appear in Configure Skills.
 - Goose: skills load after the documented setup; the extension starts Woof.
 - If a Goose manifest is added (Open decision 1): `goose plugin install <git url>` finds
   `.goose-plugin/plugin.json` and the skills load; VS Code with that file present lists the
   plugin once, each skill once, and the Woof server starts.
-- `make bump VERSION=…` updates `pyproject.toml`, `manifest.json`, `server.json`, `.mcp.json`,
+- (DONE) `make bump VERSION=…` updates `pyproject.toml`, `manifest.json`, `server.json`, `.mcp.json`,
   `plugin.json` and `marketplace.json`.
 - CI, on a PR: the `bundles` artifact holds both files; a version mismatch (e.g. `plugin.json`
   edited by hand) fails the build.
-- CI, on a tag: after the PyPI publish, the GitHub release has `ouestcharlie-woof-X.Y.Z.mcpb` and
+- (DONE) CI, on a tag: after the PyPI publish, the GitHub release has `ouestcharlie-woof-X.Y.Z.mcpb` and
   `woof-photo-workflows-X.Y.Z.plugin`; both install (Settings › Extensions, Plugins › Upload
   plugin).
-- First launch on a clean machine (no `uv` cache, no Python 3.14) finishes without a startup timeout.
-- Blog: local Jekyll build passes; every `post_url` link and the `#install-skill-plugin-optional`
+- (DONE) First launch on a clean machine (no `uv` cache, no Python 3.14) finishes without a startup timeout.
+- (DONE) Blog: local Jekyll build passes; every `post_url` link and the `#install-skill-plugin-optional`
   links resolve; the step-by-step post followed on a clean machine reaches a first search.
 
 ## References

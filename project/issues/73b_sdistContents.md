@@ -1,6 +1,6 @@
 # OEC-73b: Ship only the package source in the source archives (sdist)
 
-#status:ongoing
+#status:done
 
 Status flow: draft (write spec) -> open (review spec) -> todo (spec validated) -> ongoing (implementation started) -> done (merged)
 

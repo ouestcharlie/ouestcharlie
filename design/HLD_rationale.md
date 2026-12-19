@@ -11,6 +11,27 @@ Why extract EXIF into XMP sidecars rather than querying EXIF directly?
 - **Recoverable metadata** — if an XMP sidecar is lost, a housekeeping agent can re-extract EXIF from the image and enrichment agents can re-enrich
 - **Negligible storage overhead** — EXIF duplication in XMP is tiny compared to image size
 
+## Capture Time: Why Local Wall-Clock in `date_taken`
+
+The index could have stored one UTC timestamp per capture, the usual choice for event data. It stores local wall-clock time in `date_taken` instead, with UTC in a separate nullable column (`date_taken_utc`).
+
+**Why local time is the main column:**
+
+- **Users ask in calendar terms.** "Photos from May 3rd" or "Christmas 2019" refers to the date the photographer lived. With local time the filter is a plain range on `date_taken`; with UTC, an evening photo in New York (UTC−5) falls on the next day, and every date query would need each row's offset.
+- **The offset is often missing.** Many cameras do not write `OffsetTimeOriginal`, and darktable drops it when it rewrites the sidecar. Without an offset a photo has a local time but no UTC instant. A UTC-only column would have to guess (assume UTC, or the machine's zone) and silently shift those dates. A local column holds them exactly.
+- **This is what the sources hold.** EXIF `DateTimeOriginal` is local wall-clock, and photo tools (darktable, Lightroom, digiKam) show and group by it. Matching it keeps OuEstCharlie's dates the same as the user's other tools.
+
+**Why UTC is still stored:**
+
+- **Cross-zone ordering.** Sorting on local time puts a photo taken at 20:00 in Paris after one taken at 15:00 in New York the same day, although it came first. The error is bounded by the difference between the zones (hours, never days of real time), which is acceptable today. Filling `date_taken_utc` at indexing, when the offset is at hand, means exact ordering can later be added without re-extracting EXIF.
+- **The offset is cheap to keep and hard to recover.** It is read once from EXIF or the video container; once the time zone is stripped, it is gone.
+
+**Why the offset column stays although it is redundant:** `utc_offset_minutes` can be computed from the other two columns, but it lets the UI show the original offset ("20:00 +02:00") without that subtraction. Queries and sorting never use it.
+
+**Why sorting stays on `date_taken` for now:** LanceDB sorts on a single column, so "UTC, else local" needs a combined column written at index time, plus a new `sort_by` choice exposed to the host agent. That cost is not justified while the error is bounded and most libraries are shot mostly in one time zone.
+
+**Videos are the exception that shaped the rule.** A video's container time (`creation_time`) is UTC by definition. Copying it into `date_taken` would make clips land hours away from photos of the same evening, sometimes on another day. The convention above fixes it: videos are converted to local time before `date_taken` is written, and their UTC instant goes to `date_taken_utc` like a photo's.
+
 ## Folder Structure and Partitioning
 
 ### Why physical structure is internal

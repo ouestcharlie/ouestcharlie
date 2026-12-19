@@ -126,6 +126,27 @@ The consequence for consumers: **derive display dimensions from `width`/`height`
 
 When EXIF carries no dimension tags at all (common for scans, PNG/WebP, and re-encoded JPEGs), dimensions are recovered by decoding the image header rather than left null — the fallback follows the same convention as the path that produced it.
 
+### Capture time: local wall-clock and UTC
+
+A capture has two times: the **wall-clock time** the photographer saw ("3 May 2020, 20:00") and the **absolute moment** it was taken (a UTC instant). Telling them apart needs the UTC offset in force at the time, which many cameras do not record. The index keeps both, in three columns:
+
+| Column | Meaning | Null when | Used for |
+|---|---|---|---|
+| `date_taken` | Local wall-clock, naive (no time zone) | No capture date at all | Date filters, sorting, runtime summaries (`date_min`/`date_max`) |
+| `date_taken_utc` | UTC instant, naive timestamp holding UTC | Offset unknown | Not queried yet (kept for exact cross-zone ordering) |
+| `utc_offset_minutes` | Signed offset of `date_taken` from UTC, in minutes | Offset unknown | Display only |
+
+When both are present, `date_taken − date_taken_utc` equals `utc_offset_minutes`. The two UTC columns are computed from the time-zone-aware capture time when the index row is built (`index/schema.py`, `photo_entry_to_row`). Neither is written to the XMP sidecar: the sidecar keeps the capture time as `exif:DateTimeOriginal`, with its offset when one is known.
+
+**Where the offset comes from:**
+
+- **Photos**: EXIF `DateTimeOriginal` is local wall-clock; the offset comes from `OffsetTimeOriginal` (or `OffsetTime`). Without one, the date stays naive and both UTC columns are null. darktable rewrites `exif:DateTimeOriginal` without its offset; at indexing, the offset is taken back from the photo's EXIF when its local date-time matches the sidecar's to the second (a date the user corrected stays naive). The recovered offset is not written back to the sidecar.
+- **Videos**: the container's `creation_time` is UTC by definition, not local. It is converted to local time before `date_taken` is written, using the first offset available: Apple's `com.apple.quicktime.creationdate` (already local, with its offset), a vendor offset tag (Samsung/Android), the time zone at the GPS position, then the gap between `creation_time` and a timestamped filename. When none is found, the time stays in UTC: `date_taken_utc` is exact, but `date_taken` holds the UTC clock time and can fall on the wrong day, and `utc_offset_minutes` reads `0` although the true local offset is unknown. A clip with no `creation_time` falls back to a timestamped filename as naive local time, like a photo without an offset.
+
+**Querying and sorting**: date filters ("photos from May 3rd") compare against `date_taken` with no offset arithmetic, and sorting uses `date_taken` (the default `order_by` of `LanceIndex.search`). Ordering is exact within one time zone; when photos from different zones are merged it can be off by the offset between them, at most a few hours. Exact ordering would sort on `date_taken_utc` and fall back to `date_taken` where it is null; LanceDB sorts on a single column, so this needs a combined column written at index time. It is deferred until cross-zone ordering is a real problem.
+
+See [HLD_rationale.md § Capture time](HLD_rationale.md#capture-time-why-local-wall-clock-in-date_taken) for why `date_taken` is local rather than UTC.
+
 ## Folder Structure and Partitioning
 
 OuEstCharlie supports **index mode** (preserve existing structure) and **ingest mode** (date-based partitioning). See [HLD_rationale.md § Folder Structure](HLD_rationale.md#folder-structure-and-partitioning) for per-backend considerations and partition sizing analysis.
@@ -544,8 +565,8 @@ Before executing the query, consumption agents read the thin `summary.json` mark
 
 "Show me photos from July 2024 with rating ≥ 4" on a 100,000 photo library:
 
-1. Read `summary.json` (<1 KB) → verify `schemaVersion` is in the supported window (`3 ≤ v ≤ 4`)
-2. Execute SQL: `date_taken >= TIMESTAMP '2024-07-01 00:00:00' AND date_taken <= TIMESTAMP '2024-07-31 23:59:59' AND rating >= 4`
+1. Read `summary.json` (<1 KB) → verify `schemaVersion` is in the supported window (`6 ≤ v ≤ 7`)
+2. Execute SQL: `date_taken >= TIMESTAMP '2024-07-01 00:00:00' AND date_taken <= TIMESTAMP '2024-07-31 23:59:59' AND rating >= 4`. `date_taken` is local wall-clock, so "July" means July where each photo was taken, with no offset arithmetic (see [Capture time](#capture-time-local-wall-clock-and-utc))
 3. **Total: 1 JSON read + 1 SQL query** — LanceDB's columnar predicate pushdown reads only the date and rating columns
 
 The same pattern applies to a runtime summary request ("how many photos, and what date range, in this directory?"): 1 JSON read for the schema check + 1 DuckDB aggregation over the LanceDB-filtered rows for that predicate — never a precomputed file to read or keep in sync.
