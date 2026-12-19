@@ -1,6 +1,6 @@
 # OEC-73c: Run the py-toolkit, Whitebeard and Wally tests on macOS and Windows in CI
 
-#status:ongoing
+#status:done
 
 Status flow: draft (write spec) -> open (review spec) -> todo (spec validated) -> ongoing (implementation started) -> done (merged)
 
