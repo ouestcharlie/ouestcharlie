@@ -37,6 +37,11 @@ ouestcharlie-woof). Differences from the spec below, found while implementing:
   empty `"items": {}` schema, which some clients refuse. Entries are typed
   (`LibrarySummary`), and a Woof test rejects any empty subschema in tool input or output
   schemas. Wally's own `get_summary` (one library, called by Woof) is unchanged.
+- **Tag rules live in `FILTERS_DOC`, not in a field hint.** D1 gives `tags` the hint
+  `"|"-separated path, case-insensitive`; the field has no hint, and the path and case
+  rules are written once in `FILTERS_DOC`, next to the other filter rules.
+- **Full-text columns are listed in `FULL_TEXT_FILTER_DOC`**, the `full_text_filter`
+  parameter's own text, rather than in `FIELDS_DOC`.
 - **Release:** Woof now imports `wally.tool_docs`, which doesn't exist in released Wally
   0.18.x. Release Wally and the toolkit with this change before Woof, and raise Woof's
   `ouestcharlie-wally` floor to that version.

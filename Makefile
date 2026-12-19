@@ -57,7 +57,10 @@ INSPECTOR ?= npx -y @modelcontextprotocol/inspector@2.13.0
 
 # Backend config for the inspect targets: a filesystem library rooted at PHOTOS, named after
 # its folder. Override the whole JSON with BACKEND_CONFIG='{...}'.
-INSPECT_CONFIG = if [ -n '$(BACKEND_CONFIG)' ]; then cfg='$(BACKEND_CONFIG)'; \
+# BACKEND_CONFIG is read from the environment, not pasted into the recipe, so any quote in
+# the JSON survives.
+export BACKEND_CONFIG
+INSPECT_CONFIG = if [ -n "$$BACKEND_CONFIG" ]; then cfg=$$BACKEND_CONFIG; \
 	elif [ -n "$(PHOTOS)" ]; then \
 		root=$$(cd "$(PHOTOS)" && pwd) || exit 1; \
 		cfg=$$(printf '{"type":"filesystem","path":"%s","name":"%s"}' "$$root" "$$(basename "$$root")"); \
@@ -199,9 +202,9 @@ inspect-whitebeard:
 inspect-wally:
 	@$(INSPECT_CONFIG); \
 	out=$$(mktemp); \
-	WOOF_BACKEND_CONFIG="$$cfg" WOOF_AGENT_TOKEN= $(CURDIR)/.venv/bin/wally > "$$out" & pid=$$!; \
+	WOOF_BACKEND_CONFIG="$$cfg" WOOF_AGENT_TOKEN='' $(CURDIR)/.venv/bin/wally > "$$out" & pid=$$!; \
 	trap 'kill $$pid 2>/dev/null; rm -f "$$out"' EXIT INT TERM; \
-	port=; for i in $$(seq 600); do \
+	port=; for _ in $$(seq 600); do \
 		port=$$(sed -n 's/^WALLY_READY port=//p' "$$out"); [ -n "$$port" ] && break; \
 		kill -0 $$pid 2>/dev/null || { echo "Wally exited before it was ready (see its log)"; exit 1; }; \
 		sleep 0.1; \

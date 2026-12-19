@@ -11,6 +11,7 @@ import pytest_asyncio
 from ouestcharlie_toolkit.index import PHOTO_TABLE_NAME, LanceIndex, SummaryStore
 from ouestcharlie_toolkit.model import (
     LOWEST_SCHEMA_VERSION,
+    PHOTO_FIELDS,
     SCHEMA_VERSION,
     PhotoEntry,
     RootSummary,
@@ -19,6 +20,7 @@ from ouestcharlie_toolkit.model import (
 )
 from ouestcharlie_toolkit.storage import LocalBackend
 
+from wally.agent import _parse_filter_node
 from wally.searcher import (
     CollectionFilter,
     FilterGroup,
@@ -54,6 +56,7 @@ def _entry(
     model: str | None = None,
     width: int | None = None,
     height: int | None = None,
+    orientation: int | None = None,
 ) -> PhotoEntry:
     searchable: dict = {}
     if date_taken is not None:
@@ -70,6 +73,8 @@ def _entry(
         searchable["width"] = width
     if height is not None:
         searchable["height"] = height
+    if orientation is not None:
+        searchable["orientation"] = orientation
     return PhotoEntry(filename=filename, content_hash=content_hash, searchable=searchable)
 
 
@@ -103,6 +108,39 @@ async def _leaf(
 # ---------------------------------------------------------------------------
 # Basic matching
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw_filter", "expected"),
+    [
+        ({"aspectRatio": {"max": 0.95}}, {"rotated.jpg", "portrait.jpg"}),
+        ({"aspectRatio": {"min": 1.05}}, {"landscape.jpg"}),
+    ],
+)
+@pytest.mark.asyncio
+async def test_aspect_ratio_filter_uses_displayed_orientation(
+    backend: LocalBackend, raw_filter: dict, expected: set[str]
+) -> None:
+    """A photo stored landscape with orientation 6 is displayed portrait.
+
+    End to end: the tool's JSON filter is parsed as the MCP tool does, the
+    aspect ratio is derived when the row is written, and the search runs on a
+    real LanceDB index.
+    """
+    await _leaf(
+        backend,
+        "",
+        [
+            _entry("rotated.jpg", "h1", width=4032, height=3024, orientation=6),
+            _entry("portrait.jpg", "h2", width=3024, height=4032, orientation=1),
+            _entry("landscape.jpg", "h3", width=4032, height=3024, orientation=1),
+        ],
+    )
+    # As the search_photos tool does: a single leaf is wrapped in an AND group.
+    node = _parse_filter_node(raw_filter, PHOTO_FIELDS)
+    predicate = SearchPredicate(root=FilterGroup(logic="AND", children=[node]))
+    result = await search_photos(backend, predicate)
+    assert {m.filename for m in result.matches} == expected
 
 
 @pytest.mark.asyncio
