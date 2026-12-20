@@ -8,7 +8,7 @@
 # Default: this repo and Woof (imageproc changes less often, select it explicitly).
 REPOS ?= 110
 
-# Pull request base branch (default: each repo's default branch, e.g. master or main)
+# Pull request base branch (default: develop)
 PR_BASE ?=
 
 WOOF := ../ouestcharlie-woof
@@ -35,22 +35,24 @@ endef
 # True if bit N (1-based) of REPOS is set.
 bit_set = [ "$$(echo "$(REPOS)" | cut -c$(1))" = "1" ]
 
+# Usage checks, run first in a recipe so nothing happens on a bad call.
+# REPOS must be 3 bits with at least one repo selected.
+check_repos = @echo "$(REPOS)" | grep -Eq '^[01]{3}$$' && [ "$(REPOS)" != 000 ] || \
+	{ echo "REPOS=$(REPOS): expected 3 bits selecting at least one repo, e.g. 110"; exit 1; }
+# Variable $(1) must be set, else print the usage line $(2) (no commas or single quotes in it).
+require = @[ -n "$($(1))" ] || { echo 'Usage: $(2)'; exit 1; }
+
 # True in this repo (the uv workspace), false in Woof and imageproc.
 IS_WORKSPACE := [ -d packages ]
 
-# The current repo's default branch (master here and in Woof, main in imageproc).
-DEFAULT_BRANCH := b=$$(git symbolic-ref --short -q refs/remotes/origin/HEAD); b=$${b\#origin/}; \
-	if [ -z "$$b" ]; then git rev-parse -q --verify origin/main >/dev/null && b=main || b=master; fi
+# The branch to sync and to open pull requests against, in every repo.
+DEFAULT_BRANCH := b=develop
 
-# Release tags (vX.Y.Z) only from master or main, at a commit on origin's copy of that branch.
-RELEASE_TAG_CHECK := case "$(NAME)" in v[0-9]*.[0-9]*.[0-9]*) \
-	br=$$(git branch --show-current); \
-	if [ "$$br" != master ] && [ "$$br" != main ]; then \
-		echo "Release tag $(NAME) must be made on master or main (current branch: $${br:-detached HEAD})"; exit 1; fi; \
-	git fetch -q origin "$$br" || exit 1; \
-	git merge-base --is-ancestor HEAD "origin/$$br" || { \
-		echo "Release tag $(NAME): HEAD is not on origin/$$br (push or pull first)"; exit 1; };; \
-	esac
+# Fetch origin and set r to its release branch: origin/master, or origin/main.
+RELEASE_HEAD := git fetch -q origin || exit 1; \
+	if git rev-parse -q --verify origin/master >/dev/null; then r=origin/master; \
+	elif git rev-parse -q --verify origin/main >/dev/null; then r=origin/main; \
+	else echo "No origin/master or origin/main"; exit 1; fi
 
 # MCP Inspector, pinned (npx downloads it on first use). Override: make inspect-wally INSPECTOR="npx -y @modelcontextprotocol/inspector@latest"
 INSPECTOR ?= npx -y @modelcontextprotocol/inspector@2.13.0
@@ -66,58 +68,74 @@ INSPECT_CONFIG = if [ -n "$$BACKEND_CONFIG" ]; then cfg=$$BACKEND_CONFIG; \
 		cfg=$$(printf '{"type":"filesystem","path":"%s","name":"%s"}' "$$root" "$$(basename "$$root")"); \
 	else echo "Usage: make $@ PHOTOS=<photo-folder> (or BACKEND_CONFIG='<json>')"; exit 1; fi
 
-.PHONY: branch checkout co-master pull commit push tag sync sync-upgrade test pr bump inspect-whitebeard inspect-wally
+.PHONY: branch checkout co-develop pull commit push tag sync sync-upgrade test pr bump inspect-whitebeard inspect-wally
 
 ## Create a new branch: make branch REPOS=110 NAME=<branch-name>
 branch:
+	$(check_repos)
+	$(call require,NAME,make branch REPOS=110 NAME=<branch-name>)
 	$(call each_repo,git checkout -b $(NAME))
 
 ## Checkout an existing branch: make checkout REPOS=110 NAME=<branch-name>
 checkout:
+	$(check_repos)
+	$(call require,NAME,make checkout REPOS=110 NAME=<branch-name>)
 	$(call each_repo,git checkout $(NAME))
 
-## Checkout the default branch (master or main) and pull: make co-master REPOS=110
-co-master:
+## Checkout the default branch (develop) and pull: make co-develop REPOS=110
+co-develop:
+	$(check_repos)
 	$(call each_repo,$(DEFAULT_BRANCH); git checkout $$b && git pull)
 
 ## Checkout a branch and pull: make pull REPOS=110 NAME=<branch-name>
 pull:
+	$(check_repos)
+	$(call require,NAME,make pull REPOS=110 NAME=<branch-name>)
 	$(call each_repo,git checkout $(NAME) && git pull)
 
 ## Commit staged changes: make commit REPOS=110 MSG="<message>" [ALL=1 to stage all changes first]
 commit:
+	$(check_repos)
+	$(call require,MSG,make commit REPOS=110 MSG="<message>" [ALL=1])
 	$(call each_repo,$(if $(ALL),git add -u &&) git commit -m '$(MSG)')
 
 ## Push current branch: make push REPOS=110
 push:
+	$(check_repos)
 	$(call each_repo,git push 2>/dev/null || git push --set-upstream origin $$(git branch --show-current))
 
 ## Create a pull request: make pr REPOS=110 TITLE="<title>" [PR_BASE=<branch>]
 pr:
+	$(check_repos)
+	$(call require,TITLE,make pr REPOS=110 TITLE="<title>" [PR_BASE=<branch>])
 	$(call each_repo,$(DEFAULT_BRANCH); gh pr create --title '$(TITLE)' --base $${PR_BASE:-$$b} --fill)
 
-## Create and push a tag: make tag REPOS=110 NAME=<tag-name>
+## Create and push a release tag: make tag REPOS=110 NAME=vX.Y.Z
 ## In this repo a vX.Y.Z tag publishes the three packages to PyPI.
-## A release tag (vX.Y.Z, same pattern as the publish workflows) must be made on master or
-## main, at a commit already pushed to that branch. Every selected repo is checked before
-## any of them is tagged.
+## The tag is always made on origin's master (or main) HEAD, whatever is checked out
+## locally. Every selected repo is fetched and checked before any of them is tagged.
 tag:
-	@[ -n "$(NAME)" ] || { echo "Usage: make tag REPOS=<selector> NAME=<tag-name>"; exit 1; }
-	$(call each_repo,$(RELEASE_TAG_CHECK))
-	$(call each_repo,git tag $(NAME) && git push origin $(NAME))
+	$(check_repos)
+	$(call require,NAME,make tag REPOS=110 NAME=vX.Y.Z)
+	@echo "$(NAME)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "Tag $(NAME) must be vX.Y.Z"; exit 1; }
+	$(call each_repo,$(RELEASE_HEAD); echo "$(NAME) -> $$r $$(git rev-parse --short $$r)")
+	$(call each_repo,$(RELEASE_HEAD); git tag $(NAME) $$r && git push origin $(NAME))
 
 ## Sync dependencies: make sync REPOS=110
 sync:
+	$(check_repos)
 	$(call each_repo,if $(IS_WORKSPACE); then uv sync --all-packages; else uv sync; fi)
 
-## Upgrade dependencies
+## Upgrade dependencies: make sync-upgrade REPOS=110
 sync-upgrade:
+	$(check_repos)
 	$(call each_repo,if $(IS_WORKSPACE); then uv sync --all-packages --upgrade; else uv sync --upgrade; fi)
 
 ## Run pytest: make test REPOS=110 [ARGS="-v -k foo"]
 ## Workspace packages are tested one at a time, from their own folder: their tests/
 ## packages share a name and can't be collected in one pytest session.
 test:
+	$(check_repos)
 	$(call each_repo,if $(IS_WORKSPACE); then \
 		for p in $(PACKAGES); do echo "\n--- $$p"; (cd packages/$$p && ../../.venv/bin/pytest $(ARGS)) || exit 1; done; \
 	else .venv/bin/pytest $(ARGS); fi)
@@ -136,6 +154,7 @@ test:
 ##        `ouestcharlie-imageproc~=` pin is not changed: raise it once the new imageproc
 ##        is published on PyPI.
 bump:
+	$(check_repos)
 	@if $(call bit_set,1) || $(call bit_set,2); then \
 		[ -n "$(VERSION)" ] || { echo "Usage: make bump REPOS=<selector> VERSION=<new-version>"; exit 1; }; \
 	fi; \

@@ -1,6 +1,6 @@
 # OEC-81: Gallery look and feel — macOS 27 inspiration within MCP Apps guidelines
 
-#status:draft
+#status:ongoing
 
 Status flow: draft (write spec) -> open (review spec) -> todo (spec validated) -> ongoing (implementation started) -> done (merged)
 
@@ -107,12 +107,17 @@ This issue is the place to iterate: comment per section, tick or strike decision
    - The order lasts for the gallery session; nothing is written back to the chat.
 3. **Edge-to-edge fluid grid.** CSS grid
    `repeat(N, minmax(0, 1fr))`, square tiles, 2 px gaps, 4 px radius. The column count
-   follows the width (6 in a 720 px chat card, about 6 in full screen; 3 at phone width
-   in the design-only board B) instead of fixed 160 px tiles.
-   **Always 3 rows a page, whatever the screen** (the current principle, kept): page
-   size = columns × 3. In the chat card, the tile size follows the width. In full
-   screen, the tile size follows the available height (height ÷ 3) so the 3 rows fill
-   the screen, and the column count follows from the width.
+   follows the width (6 in a 720 px chat card, 11 in a 1280 px full screen; 3 at phone
+   width in the design-only board B) instead of fixed 160 px tiles.
+   **The tile size follows the width, in the chat card and in full screen alike**: a
+   column is added as soon as a 112 px tile fits, which keeps tiles between 112 px and
+   about 150 px, below 160 px. Thumbnails are 256 px, so they are never scaled up into
+   visible JPEG/AVIF artifacts. **The rows fill the stage height, at least 3**: page
+   size = columns × rows, spare pixels (less than a row) below the rows. In the chat
+   card that is 3 rows, more once Preview has grown the stage for a portrait (board
+   C); in full screen, as many rows as fit the screen (5 at 1280 × 800).
+   (Superseded: tiles sized from the height in full screen, height ÷ 3, came out about
+   220 px, showed fewer thumbnails and scaled them up visibly.)
 4. **Grouped by day, only when sorted by date taken** (`sort_by: dateTaken`, the
    default). A small heading per day ("Saturday, June 14"), with no item count (a day
    can span server pages, so its count is not known from the loaded page). With any
@@ -145,11 +150,11 @@ Board A shows it in the chat card; clicking a photo there opens C · Preview in 
 chat card.
 
 - Host title bar above, Woof toolbar below it.
-- 3 rows grouped by day; centered pager in the footer (principle 7).
+- At least 3 rows (principle 3), grouped by day; centered pager in the footer (principle 7).
 - Clicking a tile opens that item in Preview, in the same container.
-- Chat card: tile size from the width; height computed from content (toolbar + rows +
-  footer), not a constant.
-- Full screen: same layout; tiles sized from the height (principle 3).
+- Chat card: tile size from the width; height computed (toolbar + stage + footer), not
+  a constant; 3 rows, more once Preview has grown the stage.
+- Full screen: same tile size; as many rows as fit the screen (principle 3).
 
 ### B · Grid in the chat card on a phone (390 px) — design thinking only, not implemented
 
@@ -190,8 +195,11 @@ mode); board B shows the small-screen variant with the details overlay.
     still step.
   - `role="group"` labelled "Photo navigation"; each thumbnail is a `<button>` with the
     same date-based label as a grid tile.
-- Chat card: same height as the Grid view, so switching views does not make the chat
-  jump. Full screen: the stage fills the space left by the toolbar and the strip.
+- Chat card: the stage (between toolbar and footer) starts at the Grid height and
+  grows to fit the tallest item shown in Preview, up to twice that height; it never
+  shrinks while the same search result is shown, so the footer pager stays under the
+  pointer while stepping, and Grid fills the same height with more rows, so switching
+  views does not make the chat jump. A new search result starts again from 3 rows. Full screen: the stage fills the space left by the toolbar and the strip.
 - **Details, as in macOS Finder's Gallery view** (decision; replaces the earlier
   overlay-only design). The layout depends on the width available, not on the container:
   - **Large screens** (view at least 600 px wide, the breakpoint of the current
@@ -264,9 +272,10 @@ Former open questions, settled:
    shown).
 2. **Grouping across server pages.** Each page is built on its own. A day that spans
    two pages repeats its heading at the top of the next (or previous) page.
-3. **Day headings in a 3-row page.** Room for the headings is reserved, so every page
-   has the same height whatever the number of days on it, and the chat does not jump.
-   The 3 rows of tiles are kept; headings never take the place of tiles.
+3. **Day headings in a page.** Room for the headings is reserved, so every page has
+   the same height whatever the number of days on it, and the chat does not jump.
+   The rows of tiles are kept (3 or more, principle 3); headings never take the place
+   of tiles.
 4. **Glass and `backdrop-filter` cost.** As proposed: glass only on the few controls
    over the stage, a flat 62 % fill on video badges. Measure in the Desktop WebView
    once implemented.
@@ -280,7 +289,7 @@ Split to keep each change small and testable on its own, in this order:
 
 | Step | Issue | Scope | Depends on |
 |---|---|---|---|
-| a | [OEC-81a](81a_galleryNavigation.md) | Tokens, unified toolbar (no full-screen button, no status bar), fluid 3-row grid, single footer pager in Grid and Preview, inline height from the width | none |
+| a | [OEC-81a](81a_galleryNavigation.md) | Tokens, unified toolbar (no full-screen button, no status bar), fluid grid (tiles from the width, rows fill the height), single footer pager in Grid and Preview, inline height from the width and the tallest item shown | none |
 | b | [OEC-81b](81b_galleryReverseSort.md) | Reverse sort button and API (`sort` field, reversed order as a new session) | a |
 | c | [OEC-81c](81c_galleryDetailsPanel.md) | Preview stage with a definite height, caption chip, docked resizable details panel and narrow overlay | a |
 | d | [OEC-81d](81d_galleryDayGrouping.md) | Day headings when sorted by date taken | a, b |
@@ -296,9 +305,10 @@ Lessons from OEC-53 (discarded) and OEC-53b, binding on every sub-issue:
 2. **No `dvh` / `vh` in the chat card.** The host resizes the iframe to the height Woof
    reports, so a viewport-relative height feeds back into itself. Full screen may use
    `dvh`.
-3. **Inline height depends on the width only**, is reported with `notifyHostHeight`,
-   rounded, and only when it changes. Never measured from content that depends on the
-   iframe height.
+3. **Inline height depends on the width and on item dimensions only** (the stage grows
+   for the tallest item shown in Preview, never shrinks), is reported with
+   `notifyHostHeight`, rounded, and only when it changes. Never measured from content
+   that depends on the iframe height.
 4. **No vertical centering** of the grid (it broke the sizing in OEC-53b).
 5. **Paging math stays in `lib/pagination.js`** and keeps `cols × 3` items per display
    page; a sub-issue that needs more (81e) adds to it, with tests, before touching the

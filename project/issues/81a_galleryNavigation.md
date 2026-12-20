@@ -1,6 +1,6 @@
 # OEC-81a: Gallery navigation — unified toolbar, fluid grid, single pager
 
-#status:draft
+#status:done
 
 Status flow: draft (write spec) -> open (review spec) -> todo (spec validated) -> ongoing (implementation started) -> done (merged)
 
@@ -60,13 +60,20 @@ bar lines 264–270)
 - CSS grid `repeat(cols, minmax(0, 1fr))`, 2 px gap, square tiles (`aspect-ratio: 1`),
   4 px radius, no side padding (edge to edge). Remove `justify-content: center` and the
   fixed 160 px tile.
-- Column count, chat card: `cols = max(3, floor((width + 2) / (112 + 2)))` (6 in a
-  720 px card). The width comes from `bind:clientWidth`, as today.
-- Column count, full screen: tile size from the height, `(availableHeight − 2 × 2) / 3`,
-  then `cols = ceil((width + 2) / (tile + 2))`. `ceil`, not `floor`: tiles come out a
-  little smaller than a third of the height, so the 3 rows never overflow; spare
-  pixels stay between grid and footer.
-- Still exactly 3 rows: `displayPageSize = cols × 3`, as today.
+- Column count, chat card and full screen alike: `cols = max(3, floor((width + 2) /
+  (112 + 2)))` (6 in a 720 px card, 11 at 1280 px). The width is measured once in
+  `App.svelte` (`bind:clientWidth`, inside the safe-area insets) and passed down.
+  This keeps tiles between 112 px and about 150 px from a 340 px width up, below
+  `MAX_TILE` (160 px, asserted in the tests, not a clamp): the 256 px thumbnails are
+  never scaled up into visible artifacts.
+- Row count: as many rows as fit the stage height, at least 3: `rows = max(3,
+  floor((stageHeight + 2) / (tile + 2)))` (`gridRows`). Chat card: 3 rows, more once
+  Preview has grown the stage (section 6). Full screen: as many as fit the screen (5
+  at 1280 × 800). Spare pixels (less than a row) stay between grid and footer.
+  `displayPageSize = cols × rows`. (Replaces the first design, tiles sized from the
+  height in full screen with exactly 3 rows: about 220 px tiles at 1280 × 800, fewer
+  thumbnails, visibly upscaled.)
+- The math is a pure module, `lib/layout.js`, tested on its own.
 - Thumbnail sprite: today the AVIF grid is placed with pixel offsets from
   `DISPLAY_SIZE` (lines 122–134). With fluid tiles, use percentages instead:
   `width: cols×100%`, `margin-left: −col×100%`, `margin-top: −row×100%`. Percent
@@ -115,15 +122,23 @@ lines 162–163)
 **File:** `ouestcharlie-woof/gallery/src/App.svelte` (constants lines 46–52, effect
 lines 53–60)
 
-- Replace the fixed 664 px with a height computed from the **width**:
-  `toolbar + 3 × tile + 2 × gap + footer`, tile = `(width − (cols − 1) × gap) / cols`.
+- Replace the fixed 664 px with a computed height: `toolbar + stage + footer`.
   Toolbar and footer heights are constants of the new design (64 px each), not
   measured.
-- `INLINE_PREVIEW_MAX` = that height − toolbar − footer (Preview now has the footer
-  too), passed to `PreviewPanel` as today.
-- Notify the host only when the rounded value changes. Height depends on width only,
-  and the host sets the width, so there is no feedback loop. Never derive it from
-  `dvh` or from a measured content height.
+- Stage (`inlineStageHeight`): starts at the 3 grid rows, `3 × tile + 2 × gap`, and
+  grows to fit the tallest item shown in Preview so far (stage width ÷ the item's
+  displayed aspect ratio), up to twice the rows height. It never shrinks while the same search
+  result is shown, so the footer pager stays under the pointer while stepping through
+  items of different shapes; Grid fills the grown stage with more rows (section 3). A
+  new search result starts again from the rows height.
+- Preview gets the stage size as explicit px (`stageWidth`, `stageHeight`; in full
+  screen what the viewport leaves, no `dvh`). The item box is the largest of its
+  displayed aspect ratio that fits (`fitBox`). The displayed ratio comes from `width`,
+  `height` and the EXIF `orientation`: 5–8 swap the axes (a phone portrait is often
+  stored landscape with orientation 6).
+- Notify the host only when the rounded value changes. The height depends on the width
+  and on item dimensions, and the host sets the width, so there is no feedback loop.
+  Never derive it from `dvh` or from a measured content height.
 - Add the top and bottom safe-area insets (section 7) to the reported height.
 
 ### 7. Safe area
@@ -151,7 +166,7 @@ insets today.
   on top of the bottom inset, so it is never flush with the bottom edge.
 - Lay out by the container's size, not the display mode: hosts that open the app in a
   side panel report `fullscreen` there too (guidelines, "Side panel"). The full-screen
-  tile sizing (section 3) uses the measured view height minus the insets.
+  row count (section 3) uses the measured view height minus the insets.
 
 ### 8. Localization
 
@@ -163,9 +178,13 @@ Remove the full-screen and Previous/Next text keys that are no longer used.
 
 ### 9. Tests
 
+- `layout.test.js`: column count for widths 320, 600, 720, 1000; tile size between
+  112 and 160 px for every width from 340 to 4000 px; row count in full screen and in
+  a grown stage; inline stage growth and cap; `fitBox`; displayed aspect ratio for
+  EXIF orientations.
 - `MediaGrid.test.js`: tiles are buttons with date labels; one pager; range label
-  across server pages; column count for chat-card widths (320, 600, 720, 1000); pager
-  hidden but present for a single page.
+  across server pages; more rows in a taller stage; pager hidden but present for a
+  single page.
 - `pagination.test.js`: `itemOffset` for single and chained page maps.
 - `App.test.js`: no full-screen button; switcher `aria-pressed`; no status bar; an
   error shows in the footer; Escape still calls `requestDisplayMode`; insets from the
@@ -173,12 +192,15 @@ Remove the full-screen and Previous/Next text keys that are no longer used.
 - `mcpSession.test.js`: `onSafeArea` called on connect and on context changes, with
   zeros when the host sends none.
 - `PreviewPanel.test.js`: no overlay arrows; Next at the last item of a server page
-  asks for the next server page.
+  asks for the next server page; fixed stage height; a rotated phone portrait is boxed
+  as a portrait.
+- `App.test.js` (height): a portrait in Preview grows the reported height, a
+  following landscape or a switch to Grid does not shrink it.
 
 ### 10. Documentation
 
 `ouestcharlie-woof/doc/design/woof_LLD.md`: gallery layout (toolbar, footer pager,
-fluid grid, inline height formula).
+fluid grid, row count, inline height and stage growth).
 
 ---
 
@@ -189,8 +211,12 @@ Copilot chat. Light and dark. One result smaller than a page, one of 2–3 displ
 pages, one larger than a Wally server page (500 items) to cross server pages.
 
 - No full-screen button from Woof; the host's still works; Escape leaves full screen.
-- Grid fills the width with no side margins; exactly 3 rows; no scrollbar inside the
-  card; card height follows the chat width without jumping while paging.
+- Grid fills the width with no side margins; tiles sharp (no upscaling artifacts);
+  3 rows in the chat card, more in full screen and once Preview has grown the card; no
+  scrollbar inside the card; card height follows the chat width without jumping while
+  paging.
+- Preview: stepping through portraits, landscapes and rotated phone photos never moves
+  the footer pager up; the card only grows.
 - Pager range is right on the first, a middle, the last and a cross-server page.
 - Preview: the footer pager steps across a server page boundary in both directions;
   the position is absolute.
