@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Full screen viewer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.thumb:focus-visible{outline:3px solid var(--ring);outline-offset:-3px}
+.ghost:hover{background:var(--hover)}
+.split{cursor:col-resize;touch-action:none}.split:hover>span,.split:focus-visible>span{background:var(--ring)}
+.split:focus-visible{outline:2px solid var(--ring);outline-offset:-2px;border-radius:6px}
+.insp{overflow-y:scroll!important;scrollbar-width:thin;scrollbar-color:var(--sb) transparent}
+.insp::-webkit-scrollbar{width:8px}.insp::-webkit-scrollbar-track{background:transparent}.insp::-webkit-scrollbar-thumb{background:var(--sb);border-radius:9999px;border:2px solid transparent;background-clip:content-box}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; display: flex; flex-direction: column; background: {{t.bgT}}; color: {{t.t1}}; font-family: 'Anthropic Sans', system-ui, -apple-system, sans-serif; --ring: {{t.ring}}; --sb: {{t.sb}}; --hover: {{t.bgS}}">
+  <div title="Drawn by the host (Claude), not by Woof" style="display: flex; align-items: center; gap: 6px; height: 40px; flex: none; padding: 0 8px 0 16px; box-sizing: border-box; background: {{t.bgS}}; outline: 1px dashed {{t.b2}}; outline-offset: -1px; font-size: 14px; line-height: 1.4; color: {{t.t3}}">
+    <span aria-hidden="true" style="width: 18px; height: 18px; border-radius: 50%; background: #9a7b5f; flex: none"></span>
+    <span style="color: {{t.t2}}; font-weight: 500; margin-left: 2px">Browse Gallery</span><span aria-hidden="true">·</span><span>OuEstCharlie Woof</span>
+    <span style="display: flex; color: {{t.t3}}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.25"></circle><path d="M8 7.25V11M8 5v.5" stroke-linecap="round"></path></svg></span>
+    <span style="flex: 1"></span>
+    <button aria-label="Back to conversation (host)" style="width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; display: flex; align-items: center; justify-content: center; color: {{t.t3}}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M13.5 2.5L9.5 6.5M9.5 3v3.5H13M2.5 13.5l4-4M6.5 13V9.5H3" stroke-linecap="round"></path></svg></button>
+  </div>
+
+
+  <div style="display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 24px">
+    <div style="flex: 1; min-width: 0">
+      <h1 style="margin: 0; font-size: 16px; line-height: 1.4; font-weight: 600">Hikes in the Alps, summer 2025</h1>
+    </div>
+    <button onClick="{{flip}}" aria-label="Sort order: {{sortLabel}}. Reverse the order" title="Reverse the order" style="flex: none; height: 40px; padding: 0 14px 0 12px; border-radius: 9999px; background: {{t.bgP}}; border: 0.5px solid {{t.b2}}; box-shadow: 0 1px 2px rgba(0,0,0,.06); display: flex; align-items: center; gap: 6px; color: {{t.t1}}; font-size: 14px; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5v11M2.5 11L5 13.5 7.5 11"></path><path d="M11 13.5v-11M8.5 5L11 2.5 13.5 5"></path></svg><span>{{sortLabel}}</span></button>
+    <div role="group" aria-label="View" style="display: flex; align-items: center; padding: 0 2px; border-radius: 9999px; background: {{t.bgP}}; border: 0.5px solid {{t.b2}}; box-shadow: 0 1px 2px rgba(0,0,0,.06)">
+      <button aria-label="Grid" aria-pressed="false" style="width: 48px; height: 40px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: {{t.t2}}">
+        <span style="width: 38px; height: 28px; border-radius: 9999px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="2.5" width="5" height="5" rx="1"></rect><rect x="10.5" y="2.5" width="5" height="5" rx="1"></rect><rect x="2.5" y="10.5" width="5" height="5" rx="1"></rect><rect x="10.5" y="10.5" width="5" height="5" rx="1"></rect></svg></span>
+      </button>
+      <span aria-hidden="true" style="width: 1px; height: 18px; background: {{t.b2}}"></span>
+      <button aria-label="Preview" aria-pressed="true" style="width: 48px; height: 40px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; color: {{t.t1}}">
+        <span style="width: 38px; height: 28px; border-radius: 9999px; background: {{t.segOn}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="3.5" width="13" height="11" rx="1.5"></rect><path d="M2.5 12l4-4 3 3 2-2 4 4"></path></svg></span>
+      </button>
+    </div>
+  </div>
+
+  <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 16px 12px">
+    <div style="flex: 1; min-height: 0; display: flex">
+      <div style="position: relative; flex: 1; min-width: 0; container-type: size; border-radius: 12px; overflow: hidden; background: {{t.stage}}; display: flex; align-items: center; justify-content: center">
+        <div role="img" aria-label="{{cur.label}}" style="width: min(100cqw, 150cqh); aspect-ratio: 3 / 2; background: {{cur.bg}}"></div>
+        <div style="position: absolute; left: 12px; top: 12px; max-width: 70%; padding: 6px 12px; border-radius: 10px; background: rgba(20,20,19,.62); backdrop-filter: blur(20px) saturate(1.6); border: 0.5px solid rgba(255,255,255,.22); color: #fff">
+          <p style="margin: 0; font-size: 14px; line-height: 1.4; font-weight: 500">Morning light over Lac Blanc</p>
+        </div>
+      </div>
+      <div class="split" role="separator" aria-orientation="vertical" aria-label="Resize details" aria-valuenow="{{w}}" aria-valuemin="240" aria-valuemax="560" tabindex="0" onKeyDown="{{key}}" onPointerDown="{{down}}" onPointerMove="{{move}}" onPointerUp="{{up}}" style="flex: none; width: 12px; display: flex; align-items: center; justify-content: center">
+        <span style="width: 4px; height: 40px; border-radius: 9999px; background: {{t.b2}}"></span>
+      </div>
+      <aside class="insp" aria-label="Photo details" style="flex: none; width: {{w}}px; box-sizing: border-box; padding: 4px 16px 16px 20px; border-radius: 12px; background: {{t.bgP}}; border: 0.5px solid {{t.b}}; display: flex; flex-direction: column">
+        <section style="display: flex; flex-direction: column; gap: 10px; padding: 14px 0 16px">
+          <h3 style="margin: 0; font-size: 12px; line-height: 1.4; font-weight: 600; color: {{t.t3}}">Information</h3>
+          <p aria-label="Rated 4 out of 5" style="margin: 0; font-size: 16px; letter-spacing: 2px"><span aria-hidden="true">★★★★<span style="color: {{t.t3}}">★</span></span></p>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px">
+            <span style="padding: 4px 10px; border-radius: 9999px; background: {{t.bgS}}; border: 0.5px solid {{t.b}}; font-size: 12px; line-height: 1.4"><span style="color: {{t.t3}}">Places › Alps › </span><span style="font-weight: 500">Mont Blanc</span></span>
+            <span style="padding: 4px 10px; border-radius: 9999px; background: {{t.bgS}}; border: 0.5px solid {{t.b}}; font-size: 12px; line-height: 1.4"><span style="color: {{t.t3}}">Activity › </span><span style="font-weight: 500">Hiking</span></span>
+          </div>
+          <dl style="margin: 0; display: grid; grid-template-columns: 84px minmax(0, 1fr); row-gap: 6px; font-size: 14px; line-height: 1.4">
+            <dt style="color: {{t.t3}}">Date</dt><dd style="margin: 0">{{cur.when}}</dd>
+            <dt style="color: {{t.t3}}">File</dt><dd style="margin: 0; overflow-wrap: anywhere">{{cur.file}}</dd>
+            <dt style="color: {{t.t3}}">Folder</dt><dd style="margin: 0; overflow-wrap: anywhere">2025/2025-06-14 Lac Blanc</dd>
+            <dt style="color: {{t.t3}}">Dimensions</dt><dd style="margin: 0">6240 × 4160 · 26 MP</dd>
+          </dl>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 10px; padding: 16px 0; border-top: 0.5px solid {{t.b}}">
+          <h3 style="margin: 0; font-size: 12px; line-height: 1.4; font-weight: 600; color: {{t.t3}}">Camera</h3>
+          <p style="margin: 0; font-size: 14px; line-height: 1.4">Fujifilm X-T5 · XF16-80mm F4</p>
+          <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px">
+            <sc-for list="{{exif}}" as="e" hint-placeholder-count="4">
+              <div style="padding: 8px 4px; border-radius: 8px; background: {{t.bgS}}; text-align: center">
+                <div style="font-size: 14px; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums">{{e.v}}</div>
+                <div style="font-size: 12px; line-height: 1.4; color: {{t.t3}}">{{e.k}}</div>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+        <section style="display: flex; flex-direction: column; gap: 10px; padding: 16px 0 0; border-top: 0.5px solid {{t.b}}">
+          <h3 style="margin: 0; font-size: 12px; line-height: 1.4; font-weight: 600; color: {{t.t3}}">Location</h3>
+          <div aria-hidden="true" style="position: relative; flex: none; height: 140px; border-radius: 10px; background: repeating-radial-gradient(circle at 60% 55%, transparent 0 10px, {{t.b}} 10px 11px), {{t.bgS}}">
+            <span style="position: absolute; left: 60%; top: 55%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: {{t.info}}; box-shadow: 0 0 0 3px {{t.bgP}}"></span>
+          </div>
+          <p style="margin: 0; font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums">45.9741° N, 6.8908° E</p>
+        </section>
+      </aside>
+    </div>
+    <div role="group" aria-label="Photo navigation" style="display: flex; align-items: center; gap: 12px; padding-top: 4px">
+      <div style="flex: 1; min-width: 0; display: flex; justify-content: flex-end; gap: 4px; overflow: hidden">
+        <sc-for list="{{before}}" as="p" hint-placeholder-count="4">
+          <button class="thumb" aria-label="{{p.label}}" onClick="{{p.pick}}" style="flex: none; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 6px; background: {{p.bg}}"></button>
+        </sc-for>
+      </div>
+      <div style="flex: none; display: flex; align-items: center; gap: 8px">
+        <button class="ghost" aria-label="Previous photo" onClick="{{prev}}" style="width: 44px; height: 44px; border: 0.5px solid {{t.b2}}; border-radius: 9999px; background: transparent; display: flex; align-items: center; justify-content: center; color: {{t.t1}}">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>
+        </button>
+        <span aria-live="polite" style="min-width: 96px; text-align: center; font-size: 14px; color: {{t.t2}}; font-variant-numeric: tabular-nums">{{pos}} of 260</span>
+        <button class="ghost" aria-label="Next photo" onClick="{{next}}" style="width: 44px; height: 44px; border: 0.5px solid {{t.b2}}; border-radius: 9999px; background: transparent; display: flex; align-items: center; justify-content: center; color: {{t.t1}}">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 3l5 5-5 5"></path></svg>
+        </button>
+      </div>
+      <div style="flex: 1; min-width: 0; display: flex; justify-content: flex-start; gap: 4px; overflow: hidden">
+        <sc-for list="{{after}}" as="p" hint-placeholder-count="4">
+          <button class="thumb" aria-label="{{p.label}}" onClick="{{p.pick}}" style="flex: none; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 6px; background: {{p.bg}}"></button>
+        </sc-for>
+      </div>
+      </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sel: 3, w: 340, asc: false }; this.drag = null; }
+  renderVals() {
+    const dark = this.props.dark ?? true;
+    const t = dark
+      ? { segOn: 'rgba(0,0,0,.42)', bgP: '#30302E', bgS: '#262624', bgT: '#141413', stage: '#0b0b0a', sb: 'rgba(250,249,245,.35)', t1: '#FAF9F5', t2: '#C2C0B6', t3: '#9C9A92', b: 'rgba(222,220,209,.15)', b2: 'rgba(222,220,209,.3)', ring: 'rgba(250,249,245,.7)', info: '#80AADD', sel: '#80AADD' }
+      : { segOn: 'rgba(31,30,29,.16)', bgP: '#FFFFFF', bgS: '#F5F4ED', bgT: '#FAF9F5', stage: '#F5F4ED', sb: 'rgba(20,20,19,.3)', t1: '#141413', t2: '#3D3D3A', t3: '#73726C', b: 'rgba(31,30,29,.15)', b2: 'rgba(31,30,29,.3)', ring: 'rgba(20,20,19,.7)', info: '#3266AD', sel: '#3266AD' };
+    const S = [
+      'linear-gradient(to top right,#4f6274 0 50%,transparent 50%) left bottom/62% 58% no-repeat,linear-gradient(to top left,#3d5062 0 50%,transparent 50%) right bottom/72% 70% no-repeat,linear-gradient(#a9c8e3,#e7eef3)',
+      'radial-gradient(circle at 70% 36%,#ffe1ad 0 6%,transparent 7%),linear-gradient(#f4a36b 0%,#f7c99a 46%,#3b5a78 46%,#22384f 100%)',
+      'linear-gradient(to top right,#1f3a2a 0 50%,transparent 50%) 0 100%/26% 64% repeat-x,linear-gradient(#d5e5da,#8fb19a)',
+      'linear-gradient(to top right,#eef4f8 0 50%,transparent 50%) left bottom/58% 60% no-repeat,linear-gradient(to top left,#c9dbe8 0 50%,transparent 50%) right bottom/66% 74% no-repeat,linear-gradient(#5d8fc2,#b9d4ea)',
+      'radial-gradient(ellipse at 28% 28%,#ffffff80 0 9%,transparent 10%),linear-gradient(#9fd0f0 0 56%,#8cbf5a 56%,#5f9a3c 100%)',
+      'radial-gradient(circle at 76% 24%,#f3f0dc 0 4%,transparent 5%),linear-gradient(to top right,#11161f 0 50%,transparent 50%) left bottom/72% 52% no-repeat,linear-gradient(#1c2a4a,#3a4f7a)',
+      'linear-gradient(to top left,#3a2c3f 0 50%,transparent 50%) right bottom/82% 56% no-repeat,linear-gradient(to top right,#54405a 0 50%,transparent 50%) left bottom/62% 72% no-repeat,linear-gradient(#e98a6a,#f6c48f)',
+      'linear-gradient(100deg,#b9a58a 0 30%,#8a7660 30% 55%,#c9b89c 55%)'
+    ];
+    const order = [0, 3, 1, 4, 2, 6, 5, 0, 7, 3, 4, 1, 6, 2, 0, 5];
+    const times = ['06:48', '07:02', '07:15', '07:31', '08:04', '08:20', '09:12', '09:40', '10:05', '11:18', '12:30', '13:02', '13:40', '14:15', '15:02', '16:30'];
+    const { sel, w, asc } = this.state;
+    const clamp = (v) => Math.max(240, Math.min(560, v));
+    const items = order.map((s, i) => ({
+      bg: S[s], on: i === sel,
+      label: 'Photo, Sat 14 Jun 2025, ' + times[i],
+      when: 'Saturday 14 June 2025 at ' + times[i],
+      file: 'IMG_' + (4210 + i) + '.HEIC',
+      ring: i === sel ? '0 0 0 2px ' + t.bgT + ', 0 0 0 4px ' + t.sel : 'none',
+      dim: i === sel ? 1 : 0.72,
+      pick: () => this.setState({ sel: i })
+    }));
+    return {
+      sortLabel: asc ? 'Oldest first' : 'Newest first',
+      flip: () => this.setState({ asc: !asc }),
+      t, w, items, before: items.slice(Math.max(0, sel - 7), sel), after: items.slice(sel + 1, sel + 8), cur: items[sel], pos: sel + 1,
+      exif: [{ v: '100', k: 'ISO' }, { v: 'ƒ/8', k: 'Aperture' }, { v: '1/250', k: 'Shutter' }, { v: '24mm', k: 'Focal' }],
+      down: (e) => { e.currentTarget.setPointerCapture(e.pointerId); this.drag = { x: e.clientX, w }; },
+      move: (e) => { if (this.drag) this.setState({ w: clamp(this.drag.w - (e.clientX - this.drag.x)) }); },
+      up: () => { this.drag = null; },
+      key: (e) => {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); this.setState({ w: clamp(w + 16) }); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); this.setState({ w: clamp(w - 16) }); }
+      },
+      prev: () => this.setState({ sel: Math.max(0, sel - 1) }),
+      next: () => this.setState({ sel: Math.min(items.length - 1, sel + 1) })
+    };
+  }
+}
+</script>
+</body>
+</html>
