@@ -10,6 +10,8 @@ REPOS ?= 110
 
 # Pull request base branch (default: develop)
 PR_BASE ?=
+# Pull request source branch (default: the branch checked out in each repo)
+PR_HEAD ?=
 
 WOOF := ../ouestcharlie-woof
 # Claude plugin shipped in the Woof repo: server (.mcp.json) and skills, same version as Woof
@@ -99,16 +101,24 @@ commit:
 	$(call require,MSG,make commit REPOS=110 MSG="<message>" [ALL=1])
 	$(call each_repo,$(if $(ALL),git add -u &&) git commit -m '$(MSG)')
 
-## Push current branch: make push REPOS=110
+## Push a branch to origin and track it: make push REPOS=110 [NAME=<branch>]
+## NAME defaults to the branch checked out in each repo; it need not be checked out.
 push:
 	$(check_repos)
-	$(call each_repo,git push 2>/dev/null || git push --set-upstream origin $$(git branch --show-current))
+	$(call each_repo,h='$(NAME)'; h=$${h:-$$(git branch --show-current)}; \
+		[ -n "$$h" ] || { echo "Detached HEAD: pass NAME=<branch>"; exit 1; }; \
+		git push --set-upstream origin "$$h")
 
-## Create a pull request: make pr REPOS=110 TITLE="<title>" [PR_BASE=<branch>]
+## Create a pull request: make pr REPOS=110 TITLE="<title>" [PR_BASE=<branch>] [PR_HEAD=<branch>]
+## PR_HEAD: the source branch (default: the branch checked out in each repo). If origin
+## does not have it yet, it is pushed first, with upstream tracking.
 pr:
 	$(check_repos)
-	$(call require,TITLE,make pr REPOS=110 TITLE="<title>" [PR_BASE=<branch>])
-	$(call each_repo,$(DEFAULT_BRANCH); gh pr create --title '$(TITLE)' --base $${PR_BASE:-$$b} --fill)
+	$(call require,TITLE,make pr REPOS=110 TITLE="<title>" [PR_BASE=<branch>] [PR_HEAD=<branch>])
+	$(call each_repo,$(DEFAULT_BRANCH); h='$(PR_HEAD)'; h=$${h:-$$(git branch --show-current)}; \
+		[ -n "$$h" ] || { echo "Detached HEAD: pass PR_HEAD=<branch>"; exit 1; }; \
+		git ls-remote --exit-code --heads origin "$$h" >/dev/null || git push --set-upstream origin "$$h" || exit 1; \
+		gh pr create --title '$(TITLE)' --base $${PR_BASE:-$$b} --head "$$h" --fill)
 
 ## Create and push a release tag: make tag REPOS=110 NAME=vX.Y.Z
 ## In this repo a vX.Y.Z tag publishes the three packages to PyPI.
