@@ -30,7 +30,7 @@ dependencies = [
     "pillow-heif>=1.9.0",
     "Pillow>=11",
     "av>=13", # PyAV: video metadata + cover-frame extraction (bundles ffmpeg libs)
-    "tzfpy>=0.15", # offline GPS->timezone lookup for video local-time resolution (Rust, no deps)
+    "tzfpy>=2.2.0", # offline GPS->timezone lookup for video local-time resolution (Rust, no deps)
 ]
 
 [project.urls]
