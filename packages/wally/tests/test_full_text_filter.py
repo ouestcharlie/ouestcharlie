@@ -55,8 +55,9 @@ def test_empty_query_raises():
 
 
 def test_non_string_query_raises():
-    with pytest.raises(ValueError, match="query must be a non-empty string"):
+    with pytest.raises(ValueError, match="query must be a non-empty string") as exc_info:
         _build_fts_filter({"query": 42, "columns": ["description"]})
+    assert 'Expected {"query"' in str(exc_info.value)
 
 
 def test_missing_columns_defaults_to_all():
@@ -172,6 +173,10 @@ async def test_search_photos_query_only_matches_same_as_explicit_columns(
     result_explicit = await search_photos(backend, SearchPredicate(), fts_filter=fts_explicit)
 
     assert result_default.total_count == result_explicit.total_count == 1
+    assert [m.filename for m in result_default.matches] == [
+        m.filename for m in result_explicit.matches
+    ]
+    assert [m.filename for m in result_default.matches] == ["a.jpg"]
 
 
 @pytest.mark.asyncio

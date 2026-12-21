@@ -11,6 +11,7 @@ from wally.tool_docs import (
     FIELDS_DOC,
     FILTER_SYNTAX_DOC,
     SORT_SYNTAX_DOC,
+    _full_text_filter_doc,
     full_text_columns,
     searchable_fields,
 )
@@ -41,6 +42,19 @@ def test_sortable_line_matches_is_sortable() -> None:
 def test_full_text_columns_are_the_text_fields() -> None:
     assert full_text_columns() == [f.entry_attr for f in PHOTO_FIELDS if f.type is FieldType.TEXT]
     assert '"query": "canyon"' in FILTER_SYNTAX_DOC
+
+
+def test_full_text_doc_leaves_out_columns_with_a_single_column() -> None:
+    doc = _full_text_filter_doc(["description"])
+    assert "searches description" in doc
+    assert '"columns"' not in doc
+
+
+def test_full_text_doc_mentions_columns_with_several_columns() -> None:
+    doc = _full_text_filter_doc(["description", "title"])
+    assert "searches description, title" in doc
+    assert 'default to all of ["description", "title"]' in doc
+    assert 'narrow with "columns"' in doc
 
 
 def test_filter_doc_embeds_field_list_and_no_discovery_tool() -> None:

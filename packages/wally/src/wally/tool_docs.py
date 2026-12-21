@@ -90,15 +90,21 @@ subtree, a bare name matches at any level, case is ignored, and all listed tags
 must match.
 {FIELDS_DOC}"""
 
-_fts_columns = full_text_columns()
-_fts_columns_clause = (
-    f' Searched columns default to all of {json.dumps(_fts_columns)}; narrow with "columns".'
-    if len(_fts_columns) > 1
-    else ""
-)
-FULL_TEXT_FILTER_DOC = f"""\
-{{"query": "canyon"}}: searches {", ".join(_fts_columns)}, relevance-ranked; can be
-combined with filters.{_fts_columns_clause}"""
+
+def _full_text_filter_doc(columns: list[str]) -> str:
+    """``columns`` is mentioned only when there is more than one full-text column
+    to choose from: with one, the key carries no information."""
+    columns_clause = (
+        f' Searched columns default to all of {json.dumps(columns)}; narrow with "columns".'
+        if len(columns) > 1
+        else ""
+    )
+    return f"""\
+{{"query": "canyon"}}: searches {", ".join(columns)}, relevance-ranked; can be
+combined with filters.{columns_clause}"""
+
+
+FULL_TEXT_FILTER_DOC = _full_text_filter_doc(full_text_columns())
 
 SORT_BY_DOC = 'A sortable field (default "dateTaken").'
 SORT_ORDER_DOC = '"asc" or "desc" (default "desc").'
