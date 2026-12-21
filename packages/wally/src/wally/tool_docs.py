@@ -31,7 +31,7 @@ FIELD_FORMAT: dict[FieldType, str] = {
     FieldType.STRING_COLLECTION: '["a", "b"], all must match',
     FieldType.BOOL: "true or false; items with no value are excluded",
     FieldType.GPS_BOX: '{"minLat", "maxLat", "minLon", "maxLon"} decimal degrees, all optional',
-    FieldType.TEXT: 'full-text only: full_text_filter {"query": "...", "columns": [...]}',
+    FieldType.TEXT: 'full-text only: full_text_filter {"query": "..."}',
 }
 
 # Order in which field types are listed.
@@ -90,9 +90,15 @@ subtree, a bare name matches at any level, case is ignored, and all listed tags
 must match.
 {FIELDS_DOC}"""
 
+_fts_columns = full_text_columns()
+_fts_columns_clause = (
+    f' Searched columns default to all of {json.dumps(_fts_columns)}; narrow with "columns".'
+    if len(_fts_columns) > 1
+    else ""
+)
 FULL_TEXT_FILTER_DOC = f"""\
-{{"query": "canyon", "columns": {json.dumps(full_text_columns())}}}, relevance-ranked;
-can be combined with filters."""
+{{"query": "canyon"}}: searches {", ".join(_fts_columns)}, relevance-ranked; can be
+combined with filters.{_fts_columns_clause}"""
 
 SORT_BY_DOC = 'A sortable field (default "dateTaken").'
 SORT_ORDER_DOC = '"asc" or "desc" (default "desc").'

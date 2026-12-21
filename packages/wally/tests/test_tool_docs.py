@@ -40,7 +40,7 @@ def test_sortable_line_matches_is_sortable() -> None:
 
 def test_full_text_columns_are_the_text_fields() -> None:
     assert full_text_columns() == [f.entry_attr for f in PHOTO_FIELDS if f.type is FieldType.TEXT]
-    assert '"columns": ["description"]' in FILTER_SYNTAX_DOC
+    assert '"query": "canyon"' in FILTER_SYNTAX_DOC
 
 
 def test_filter_doc_embeds_field_list_and_no_discovery_tool() -> None:

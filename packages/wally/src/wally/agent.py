@@ -420,26 +420,39 @@ def _parse_filter_value(fdef: FieldDef, raw: Any) -> FilterValue | None:
     return None
 
 
+def _fts_shape(text_attrs: list[str]) -> str:
+    return f'Expected {{"query": "...", "columns": [optional, from: {", ".join(text_attrs)}]}}.'
+
+
 def _build_fts_filter(full_text_filter: dict[str, Any] | None) -> FtsFilter | None:
     """Validate and build an FtsFilter from the raw MCP dict.
+
+    ``columns`` is optional: missing, ``null`` or ``[]`` searches every
+    full-text column (``full_text_columns()``). An explicit list is validated
+    against the known full-text columns.
 
     Raises ValueError on invalid input so callers can re-raise as ToolError.
     """
     if full_text_filter is None:
         return None
+    text_attrs = full_text_columns()
     fts_query = full_text_filter.get("query")
     fts_columns = full_text_filter.get("columns")
     if not isinstance(fts_query, str) or not fts_query:
-        raise ValueError("full_text_filter.query must be a non-empty string")
-    if not isinstance(fts_columns, list) or not fts_columns:
-        raise ValueError("full_text_filter.columns must be a non-empty list")
-    text_attrs = full_text_columns()
-    bad = [c for c in fts_columns if c not in text_attrs]
-    if bad:
         raise ValueError(
-            f"full_text_filter.columns contains non-TEXT field(s): {bad}. "
-            f"Full-text columns: {', '.join(text_attrs)}."
+            f"full_text_filter.query must be a non-empty string. {_fts_shape(text_attrs)}"
         )
+    if fts_columns is None or fts_columns == []:
+        fts_columns = text_attrs
+    elif not isinstance(fts_columns, list):
+        raise ValueError(f"full_text_filter.columns must be a list. {_fts_shape(text_attrs)}")
+    else:
+        bad = [c for c in fts_columns if c not in text_attrs]
+        if bad:
+            raise ValueError(
+                f"full_text_filter.columns contains non-TEXT field(s): {bad}. "
+                f"Full-text columns: {', '.join(text_attrs)}."
+            )
     return FtsFilter(query=fts_query, columns=fts_columns)
 
 
